@@ -1,0 +1,71 @@
+---
+- name: Install MariaDB + Galera
+  ansible.builtin.package:
+    name:
+      - mariadb-server
+      - galera-4
+    state: present
+
+# ====== Bersihkan duplikat lama ======
+- name: Remove legacy conflicting directives (if present)
+  ansible.builtin.replace:
+    path: /etc/mysql/mariadb.conf.d/60-galera.cnf
+    regexp: '^(wsrep_.*|binlog_format=.*|default_storage_engine=.*|innodb_autoinc_lock_mode=.*)$'
+    replace: '# removed by ansible'
+  ignore_errors: true
+
+- name: Deploy Galera base config (60-galera.cnf)
+  ansible.builtin.template:
+    src: galera.cnf.j2
+    dest: /etc/mysql/mariadb.conf.d/60-galera.cnf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: 
+    - Restart MariaDB
+    - Wait for MariaDB
+
+- name: Deploy tuning (99-galera-tuning.cnf)
+  ansible.builtin.template:
+    src: 99-galera-tuning.cnf.j2
+    dest: /etc/mysql/mariadb.conf.d/99-galera-tuning.cnf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: 
+    - Restart MariaDB
+    - Wait for MariaDB
+
+- name: Ensure MariaDB enabled
+  ansible.builtin.systemd:
+    name: mariadb
+    enabled: true
+
+- name: Start MariaDB normally (skip on bootstrap leader because it's already started with --wsrep-new-cluster)
+  ansible.builtin.systemd:
+    name: mariadb
+    state: started
+  when: not (need_bootstrap | default(false) | bool and inventory_hostname == groups['controllers'][0])
+
+- name: Wait 3306
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 3306
+    timeout: 90
+
+# ====== Verifikasi ======
+- name: Show wsrep status
+  ansible.builtin.shell: |
+    mysql -uroot -p'{{ mysql_root_password }}' -Nse "
+      SHOW VARIABLES LIKE 'wsrep_provider';
+      SHOW VARIABLES LIKE 'wsrep_cluster_address';
+      SHOW STATUS   LIKE 'wsrep_cluster_status';
+      SHOW STATUS   LIKE 'wsrep_local_state_comment';
+      SHOW STATUS   LIKE 'wsrep_cluster_size';
+    " || true
+  register: wsrep_status
+  changed_when: false
+
+- name: Debug wsrep
+  ansible.builtin.debug:
+    var: wsrep_status.stdout_lines

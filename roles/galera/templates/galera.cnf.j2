@@ -1,0 +1,12 @@
+[mysqld]
+bind-address=0.0.0.0
+wsrep_on=ON
+wsrep_provider=/usr/lib/galera/libgalera_smm.so
+wsrep_cluster_name="{{ galera_cluster_name }}"
+wsrep_cluster_address="gcomm://{{ galera_nodes_ips | join(',') }}"
+wsrep_node_address="{{ galera_ip }}"
+wsrep_node_name="{{ galera_name }}"
+wsrep_sst_method=rsync
+default_storage_engine=InnoDB
+binlog_format=ROW
+innodb_autoinc_lock_mode=2

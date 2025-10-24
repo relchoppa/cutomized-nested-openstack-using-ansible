@@ -1,0 +1,18 @@
+- hosts: controllers
+  become: true
+  serial: 1
+
+  roles:
+    - ovs-ovn
+    - keepalived
+    - haproxy
+    - galera
+    - proxysql
+    - rabbitmq
+
+  post_tasks:
+    - name: Bootstrap Galera cluster (run sequentially)
+      include_tasks: roles/galera/tasks/bootstrap.yml
+
+    - name: Bootstrap RabbitMQ cluster (idempotent)
+      include_tasks: roles/rabbitmq/tasks/bootstrap.yml

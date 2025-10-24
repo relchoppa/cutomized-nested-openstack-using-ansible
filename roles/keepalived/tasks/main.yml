@@ -1,0 +1,28 @@
+---
+# ====== Install Paket ======
+- name: Install Keepalived
+  apt:
+    name: "{{ keepalived_pkg }}"
+    state: present
+    update_cache: true
+
+- name: Enable non-local bind (untuk VIP saat HAProxy/MySQL listen)
+  sysctl:
+    name: net.ipv4.ip_nonlocal_bind
+    value: "1"
+    state: present
+    sysctl_set: true
+    reload: true
+
+- name: Deploy keepalived.conf
+  template:
+    src: keepalived.conf.j2
+    dest: /etc/keepalived/keepalived.conf
+    mode: "0644"
+  notify: Restart keepalived
+
+- name: Memastikan keepalived started
+  service:
+    name: keepalived
+    state: started
+    enabled: true

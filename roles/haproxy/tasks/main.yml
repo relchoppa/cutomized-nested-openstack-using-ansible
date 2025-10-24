@@ -1,0 +1,26 @@
+---
+# ====== Install Paket ======
+- name: Install HAProxy
+  apt:
+    name: "{{ haproxy_pkg }}"
+    state: present
+    update_cache: true
+
+- name: Izinkan HAProxy bind VIP early
+  lineinfile:
+    path: /etc/default/haproxy
+    regexp: '^ENABLED='
+    line: 'ENABLED=1'
+
+- name: Deploy haproxy.cfg
+  template:
+    src: haproxy.cfg.j2
+    dest: /etc/haproxy/haproxy.cfg
+    mode: "0644"
+  notify: Restart haproxy
+
+- name: Ensure haproxy started
+  service:
+    name: haproxy
+    state: started
+    enabled: true

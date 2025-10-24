@@ -1,0 +1,34 @@
+---
+# ====== Menerapkan konfigurasi penyesuaian netplan ======
+- name: Apply netplan
+  ansible.builtin.shell: |
+    set -e
+    netplan generate
+    netplan apply
+  listen: Apply netplan
+  notify: Wait for reconnect
+
+- name: Wait for reconnect
+  ansible.builtin.wait_for_connection:
+    delay: 5
+    timeout: 120
+
+# ====== Hindari restart ovn-central meta service agar tidak mengganggu bootstrap via ovn-ctl ======
+- name: Disable ovn-central meta service
+  ansible.builtin.systemd:
+    name: ovn-central
+    state: stopped
+    enabled: false
+  when: configure_ovn_central | default(false) | bool
+
+# ====== OVN host boleh restart setelah netplan, untuk memastikan OVS datapath aktif ======
+- name: Restart ovn-host
+  ansible.builtin.systemd:
+    name: ovn-host
+    state: restarted
+    enabled: true
+  when: ovn_install_host | default(true) | bool
+
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: yes

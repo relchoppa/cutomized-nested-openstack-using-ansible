@@ -1,0 +1,62 @@
+---
+# ====== Bootstrap/join OVN cluster (Galera-like RAFT) ======
+
+- name: Tentukan peran node (leader/follower) dan apakah force rebootstrap
+  ansible.builtin.set_fact:
+    ovn_is_leader: "{{ ovn_role | default('follower') == 'leader' }}"
+    ovn_force_rebootstrap_bool: "{{ (ovn_force_rebootstrap | default(false)) | bool }}"
+
+- name: Hentikan layanan OVN sebelum bootstrap/join
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+  loop:
+    - ovn-northd
+    - ovn-ovsdb-server-nb
+    - ovn-ovsdb-server-sb
+  ignore_errors: true
+
+- name: Hapus DB OVN lama jika force rebootstrap aktif
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /var/lib/ovn/ovnnb_db.db
+    - /var/lib/ovn/ovnsb_db.db
+  when: ovn_force_rebootstrap_bool
+
+# ====== Bootstrap Cluster (Leader) ======
+- name: Buat cluster Northbound (leader)
+  command: >
+    ovsdb-tool create-cluster
+    /var/lib/ovn/ovnnb_db.db
+    /usr/share/ovn/ovn-nb.ovsschema
+    tcp:{{ ovn_local_ip }}:{{ ovn_nb_cluster_port }}
+  when: ovn_role == "leader" and ovn_force_rebootstrap | bool
+
+- name: Buat cluster Southbound (leader)
+  command: >
+    ovsdb-tool create-cluster
+    /var/lib/ovn/ovnsb_db.db
+    /usr/share/ovn/ovn-sb.ovsschema
+    tcp:{{ ovn_local_ip }}:{{ ovn_sb_cluster_port }}
+  when: ovn_role == "leader" and ovn_force_rebootstrap | bool
+
+# ====== Join Cluster (Follower) ======
+- name: Join Northbound (followers)
+  command: >
+    ovsdb-tool join-cluster
+    /var/lib/ovn/ovnnb_db.db
+    OVN_Northbound
+    tcp:{{ ovn_local_ip }}:{{ ovn_nb_cluster_port }}
+    tcp:{{ hostvars[groups['controllers'][0]].ovn_local_ip }}:{{ ovn_nb_cluster_port }}
+  when: ovn_role != "leader" and ovn_force_rebootstrap | bool
+
+- name: Join Southbound (followers)
+  command: >
+    ovsdb-tool join-cluster
+    /var/lib/ovn/ovnsb_db.db
+    OVN_Southbound
+    tcp:{{ ovn_local_ip }}:{{ ovn_sb_cluster_port }}
+    tcp:{{ hostvars[groups['controllers'][0]].ovn_local_ip }}:{{ ovn_sb_cluster_port }}
+  when: ovn_role != "leader" and ovn_force_rebootstrap | bool

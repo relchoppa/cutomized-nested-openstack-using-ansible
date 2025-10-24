@@ -1,0 +1,176 @@
+---
+- name: Ensure prerequisite packages
+  ansible.builtin.apt:
+    name:
+      - curl
+      - gnupg
+      - apt-transport-https
+      - software-properties-common
+    state: present
+    update_cache: yes
+
+# ------------------------------------------------------------
+# Clean up old repo definitions (Cloudsmith, PackageCloud, PPA)
+# ------------------------------------------------------------
+- name: Remove old RabbitMQ/Erlang sources
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/sources.list.d/rabbitmq-erlang.list
+    - /etc/apt/sources.list.d/rabbitmq-server.list
+    - /etc/apt/sources.list.d/rabbitmq.list
+  ignore_errors: yes
+
+- name: Remove legacy RabbitMQ GPG keys
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/trusted.gpg.d/rabbitmq.gpg
+    - /etc/apt/trusted.gpg.d/rabbitmq-server.gpg
+    - /etc/apt/trusted.gpg.d/rabbitmq-erlang.gpg
+  ignore_errors: yes
+
+# ------------------------------------------------------------
+# Add Team RabbitMQ official repositories
+# ------------------------------------------------------------
+- name: Download Team RabbitMQ signing key (modern keyring format)
+  ansible.builtin.shell: |
+    curl -fsSL "https://keys.openpgp.org/vks/v1/by-fingerprint/0A9AF2115F4687BD29803A206B73A36E6026DFCA" \
+      | gpg --dearmor \
+      | tee /usr/share/keyrings/com.rabbitmq.team.gpg >/dev/null
+  args:
+    creates: /usr/share/keyrings/com.rabbitmq.team.gpg
+
+- name: Add Team RabbitMQ APT repositories (noble)
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/rabbitmq.list
+    mode: '0644'
+    content: |
+      ## Modern Erlang/OTP & RabbitMQ packages (Ubuntu 24.04 - noble)
+      deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb1.rabbitmq.com/rabbitmq-erlang/ubuntu/noble noble main
+      deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb2.rabbitmq.com/rabbitmq-erlang/ubuntu/noble noble main
+      deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb1.rabbitmq.com/rabbitmq-server/ubuntu/noble noble main
+      deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb2.rabbitmq.com/rabbitmq-server/ubuntu/noble noble main
+  when: ansible_distribution_release == "noble"
+
+- name: Add Team RabbitMQ APT repositories (jammy fallback)
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/rabbitmq.list
+    mode: '0644'
+    content: |
+      ## Modern Erlang/OTP & RabbitMQ packages (Ubuntu 22.04 - jammy)
+      deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb1.rabbitmq.com/rabbitmq-erlang/ubuntu/jammy jammy main
+      deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb2.rabbitmq.com/rabbitmq-erlang/ubuntu/jammy jammy main
+      deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb1.rabbitmq.com/rabbitmq-server/ubuntu/jammy jammy main
+      deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb2.rabbitmq.com/rabbitmq-server/ubuntu/jammy jammy main
+  when: ansible_distribution_release != "noble"
+
+- name: Update apt cache
+  ansible.builtin.apt:
+    update_cache: yes
+
+# ------------------------------------------------------------
+# Install Erlang and RabbitMQ packages
+# ------------------------------------------------------------
+- name: Install Erlang and RabbitMQ
+  ansible.builtin.apt:
+    name:
+      - erlang-base
+      - erlang-asn1
+      - erlang-crypto
+      - erlang-eldap
+      - erlang-ftp
+      - erlang-inets
+      - erlang-mnesia
+      - erlang-os-mon
+      - erlang-parsetools
+      - erlang-public-key
+      - erlang-runtime-tools
+      - erlang-snmp
+      - erlang-ssl
+      - erlang-syntax-tools
+      - erlang-tftp
+      - erlang-tools
+      - erlang-xmerl
+      - rabbitmq-server
+    state: present
+
+# ------------------------------------------------------------
+# Ensure RabbitMQ service is active
+# ------------------------------------------------------------
+- name: Ensure RabbitMQ service is enabled and started
+  ansible.builtin.systemd:
+    name: rabbitmq-server
+    enabled: yes
+    state: started
+
+# ------------------------------------------------------------
+# Erlang Cookie Synchronization (cluster consistency)
+# ------------------------------------------------------------
+- name: Ensure RabbitMQ data directory exists
+  ansible.builtin.file:
+    path: /var/lib/rabbitmq
+    owner: rabbitmq
+    group: rabbitmq
+    mode: '0755'
+    state: directory
+
+- name: Read Erlang cookie on leader node
+  ansible.builtin.slurp:
+    src: /var/lib/rabbitmq/.erlang.cookie
+  register: rabbitmq_cookie_data
+  when: inventory_hostname == groups['controllers'][0]
+  changed_when: false
+  failed_when: false
+
+- name: Set RabbitMQ cookie fact (leader)
+  ansible.builtin.set_fact:
+    rabbitmq_cookie: "{{ rabbitmq_cookie_data['content'] | b64decode }}"
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Sync RabbitMQ cookie fact from leader
+  ansible.builtin.set_fact:
+    rabbitmq_cookie: "{{ hostvars[groups['controllers'][0]].rabbitmq_cookie }}"
+  when: inventory_hostname != groups['controllers'][0]
+
+- name: Ensure Erlang cookie is synchronized
+  ansible.builtin.copy:
+    content: "{{ rabbitmq_cookie }}"
+    dest: /var/lib/rabbitmq/.erlang.cookie
+    owner: rabbitmq
+    group: rabbitmq
+    mode: '0400'
+  when: >
+    not lookup('file', '/var/lib/rabbitmq/.erlang.cookie', errors='ignore') or
+    (lookup('file', '/var/lib/rabbitmq/.erlang.cookie', errors='ignore') != rabbitmq_cookie)
+
+- name: Restart RabbitMQ if cookie changed
+  ansible.builtin.systemd:
+    name: rabbitmq-server
+    state: restarted
+  when: >
+    not lookup('file', '/var/lib/rabbitmq/.erlang.cookie', errors='ignore') or
+    (lookup('file', '/var/lib/rabbitmq/.erlang.cookie', errors='ignore') != rabbitmq_cookie)
+
+# ------------------------------------------------------------
+# Deploy configuration and plugins
+# ------------------------------------------------------------
+- name: Deploy RabbitMQ main configuration
+  ansible.builtin.template:
+    src: rabbitmq.conf.j2
+    dest: /etc/rabbitmq/rabbitmq.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart RabbitMQ
+
+- name: Deploy enabled plugins
+  ansible.builtin.template:
+    src: enabled_plugins.j2
+    dest: /etc/rabbitmq/enabled_plugins
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart RabbitMQ

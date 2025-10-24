@@ -1,0 +1,16 @@
+# ====== Konfigurasi /etc/default/ovn-central ======
+OVN_CTL_OPTS="\
+--db-nb-create-insecure-remote=yes \
+--db-sb-create-insecure-remote=yes \
+--db-nb-addr={{ ovn_local_ip }} \
+--db-nb-port={{ ovn_nb_port }} \
+--db-sb-addr={{ ovn_local_ip }} \
+--db-sb-port={{ ovn_sb_port }} \
+--db-nb-cluster-local-addr=tcp:{{ ovn_local_ip }}:{{ ovn_nb_cluster_port }} \
+--db-sb-cluster-local-addr=tcp:{{ ovn_local_ip }}:{{ ovn_sb_cluster_port }} \
+--db-nb-cluster-remote-addr={{ ovn_cluster_ips | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ ovn_nb_cluster_port) | join(',') }} \
+--db-sb-cluster-remote-addr={{ ovn_cluster_ips | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ ovn_sb_cluster_port) | join(',') }}"
+
+OVN_NORTHD_OPTS="\
+--ovn-northd-nb-db={{ ovn_cluster_ips | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ ovn_nb_port) | join(',') }} \
+--ovn-northd-sb-db={{ ovn_cluster_ips | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ ovn_sb_port) | join(',') }}"

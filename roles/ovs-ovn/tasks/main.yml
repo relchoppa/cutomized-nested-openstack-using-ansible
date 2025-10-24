@@ -1,0 +1,212 @@
+---
+# ====== Installasi Paket ======
+- name: Install base OVS
+  apt:
+    name: openvswitch-switch
+    state: present
+    update_cache: yes
+
+- name: Install ovn-host
+  apt:
+    name: ovn-host
+    state: present
+  when: ovn_install_host | default(true) | bool
+
+- name: Install ovn-central (unit & scripts)
+  apt:
+    name: ovn-central
+    state: present
+  when: ovn_install_central | default(true) | bool
+
+# ====== Deploy /etc/default/ovn-central ======
+- name: Deploy /etc/default/ovn-central
+  template:
+    src: ovn-central.defaults.j2
+    dest: /etc/default/ovn-central
+    owner: root
+    group: root
+    mode: '0644'
+  when: configure_ovn_central | default(false) | bool
+  notify: Reload systemd
+
+# ====== Memastikan systemd membaca /etc/default/ovn-central ======
+- name: Buat direktori drop-in untuk unit OVN DB
+  file:
+    path: "/etc/systemd/system/{{ item }}.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - ovn-ovsdb-server-nb.service
+    - ovn-ovsdb-server-sb.service
+
+- name: Tambahkan drop-in EnvironmentFile ke unit ovn-ovsdb-server
+  copy:
+    dest: "/etc/systemd/system/{{ item }}.d/10-env.conf"
+    content: |
+      [Service]
+      EnvironmentFile=-/etc/default/ovn-central
+  loop:
+    - ovn-ovsdb-server-nb.service
+    - ovn-ovsdb-server-sb.service
+
+- name: Reload systemd daemon
+  systemd:
+    daemon_reload: true
+
+# ====== OVN host configuration ======
+- name: Set ovn-controller Southbound remotes
+  command: >
+    ovs-vsctl set open . external-ids:ovn-remote="{{ ovn_sb_remotes_controller }}"
+  changed_when: false
+  when: ovn_install_host | default(true) | bool
+
+- name: Set encapsulation geneve + IP lokal
+  command: >
+    ovs-vsctl set open . external-ids:ovn-encap-type=geneve external-ids:ovn-encap-ip="{{ ovn_local_ip }}"
+  changed_when: false
+  when: ovn_install_host | default(true) | bool
+
+# ====== Setup network bridge ======
+- name: Gather fresh facts
+  setup:
+    gather_subset: [network]
+
+- name: Fail if external iface not found
+  assert:
+    that: external_iface in ansible_facts['interfaces']
+    fail_msg: "Interface {{ external_iface }} tidak ditemukan di host ini."
+
+- name: Ambil MAC address {{ external_iface }}
+  set_fact:
+    ext_mac: "{{ hostvars[inventory_hostname]['ansible_' + external_iface]['macaddress'] | default('') }}"
+
+- name: Pastikan dapat MAC {{ external_iface }}
+  assert:
+    that: ext_mac | length > 0
+    fail_msg: "MAC {{ external_iface }} tidak terdeteksi."
+
+- name: Deploy netplan untuk OVS bridge
+  template:
+    src: netplan-90-br-ex.yaml.j2
+    dest: /etc/netplan/90-br-ex.yaml
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Apply netplan
+
+- name: Ensure bridge exists
+  command: "ovs-vsctl br-exists {{ external_bridge }}"
+  register: br_exists
+  failed_when: br_exists.rc not in [0,2]
+  changed_when: false
+
+- name: Create bridge if not exists
+  command: "ovs-vsctl add-br {{ external_bridge }}"
+  when: br_exists.rc == 2
+
+- name: Ensure port {{ external_iface }} is on bridge
+  shell: |
+    set -e
+    if ! ovs-vsctl list-ports {{ external_bridge }} | grep -w {{ external_iface }} >/dev/null 2>&1; then
+      ovs-vsctl add-port {{ external_bridge }} {{ external_iface }}
+      echo changed
+    fi
+  register: add_port_result
+  changed_when: add_port_result.stdout | default('') | trim == 'changed'
+
+- name: Set bridge MAC = {{ external_iface }} MAC
+  shell: |
+    set -e
+    CUR=$(ovs-vsctl get bridge {{ external_bridge }} other-config:hwaddr 2>/dev/null | tr -d '"')
+    if [ "$CUR" != "{{ ext_mac }}" ]; then
+      ovs-vsctl set bridge {{ external_bridge }} other-config:hwaddr={{ ext_mac }}
+      echo changed
+    fi
+  register: set_mac_result
+  changed_when: set_mac_result.stdout | default('') | trim == 'changed'
+
+# ====== Start OVS/OVN host services ======
+- name: Enable & start OVS
+  systemd:
+    name: openvswitch-switch
+    state: started
+    enabled: true
+
+- name: Enable & start OVN host
+  systemd:
+    name: ovn-host
+    state: started
+    enabled: true
+  when: ovn_install_host | default(true) | bool
+
+# ====== Bootstrap/Join OVN DB cluster (RAFT) ======
+- name: Pastikan direktori state/log OVN ada
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /var/lib/ovn
+    - /var/log/ovn
+    - /var/run/ovn
+
+- name: Validasi variabel cluster OVN
+  assert:
+    that:
+      - ovn_cluster_ips is defined
+      - ovn_nb_remotes is defined
+      - ovn_sb_remotes is defined
+    fail_msg: "ovn_cluster_ips atau remotes tidak didefinisikan dengan benar"
+  when: configure_ovn_central | default(false) | bool
+
+# ====== Bootstrap cluster ======
+- name: Bootstrap/join OVN RAFT cluster
+  import_tasks: bootstrap.yml
+  when: configure_ovn_central | default(true) | bool
+
+# ====== Start & menunggu socket cluster ======
+- name: Start ovn-ovsdb-server services
+  systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - ovn-ovsdb-server-nb
+    - ovn-ovsdb-server-sb
+
+- name: Tunggu socket ovnnb_db.ctl
+  wait_for:
+    path: /var/run/ovn/ovnnb_db.ctl
+    state: present
+    timeout: 60
+
+- name: Tunggu socket ovnsb_db.ctl
+  wait_for:
+    path: /var/run/ovn/ovnsb_db.ctl
+    state: present
+    timeout: 60
+
+- name: Start ovn-northd
+  systemd:
+    name: ovn-northd
+    state: started
+    enabled: true
+
+# ====== Cek status cluster ======
+- name: OVN cluster status
+  shell: |
+    echo "=== NB ==="
+    ovn-appctl -t /var/run/ovn/ovnnb_db.ctl cluster/status OVN_Northbound || true
+    echo "=== SB ==="
+    ovn-appctl -t /var/run/ovn/ovnsb_db.ctl cluster/status OVN_Southbound || true
+  register: ovn_status
+  changed_when: false
+  failed_when: false
+
+- name: Debug status output
+  debug:
+    var: ovn_status.stdout_lines

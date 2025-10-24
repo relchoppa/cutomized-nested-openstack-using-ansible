@@ -1,0 +1,56 @@
+datadir="/var/lib/proxysql"
+
+# ========== ADMIN VARIABLES ==========
+admin_variables=
+{
+    admin_credentials="admin:admin;proxysqlcluster:admin"
+    mysql_ifaces="0.0.0.0:6032"
+    cluster_username="proxycluster"
+    cluster_password="admin"
+    cluster_check_interval_ms=200
+    cluster_check_status_frequency=100
+    cluster_mysql_servers_save_to_disk=true
+    cluster_mysql_users_save_to_disk=true
+    cluster_proxysql_servers_save_to_disk=true
+}
+
+# ========== CLUSTER MEMBERS ==========
+proxysql_servers =
+(
+{% for host in groups['controllers'] %}
+    { hostname = "{{ hostvars[host]['ansible_host'] }}" , port = 6032 }{% if not loop.last %},{% endif %}
+{% endfor %}
+)
+
+# ========== MYSQL VARIABLES ==========
+mysql_variables=
+{
+    threads=4
+    max_connections=2048
+    interfaces="0.0.0.0:6033"
+    monitor_username="proxysql_monitor"
+    monitor_password="monitor"
+    commands_stats=true
+}
+
+# ========== GALERA BACKEND NODES ==========
+mysql_servers =
+(
+{% for host in groups['controllers'] %}
+    { address="{{ hostvars[host]['galera_ip'] }}", port=3306, hostgroup_id=10, max_connections=200 }{% if not loop.last %},{% endif %}
+{% endfor %}
+)
+
+# ========== USERS CONFIGURATION ==========
+mysql_users =
+(
+    { username = "root", password = "{{ mysql_root_password }}", default_hostgroup = 10, active = 1 },
+    { username = "openstack", password = "{{ mysql_root_password }}", default_hostgroup = 10, active = 1 }
+)
+
+# ========== MYSQL QUERY RULES (optional baseline) ==========
+mysql_query_rules =
+(
+    { rule_id=1, active=1, match_pattern="^SELECT", destination_hostgroup=10, apply=1 },
+    { rule_id=2, active=1, match_pattern=".*", destination_hostgroup=10, apply=1 }
+)

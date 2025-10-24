@@ -1,0 +1,68 @@
+# ====== Global ======
+global_defs {
+  script_user root
+  enable_script_security
+}
+
+# ====== Scripts Failover ======
+vrrp_script chk_proxysql {
+  script "/bin/sh -c '/usr/bin/pgrep -x proxysql >/dev/null 2>&1'"
+  interval 2
+  fall 2
+  rise 1
+  weight 3
+}
+
+vrrp_script chk_haproxy {
+  script "/bin/sh -c '/usr/bin/pgrep -x haproxy >/dev/null 2>&1'"
+  interval 2
+  fall 2
+  rise 1
+  weight 3
+}
+
+# ====== Internal Network ======
+vrrp_instance VI_internal {
+    state {{ keepalived_state }}
+    interface ens3
+    version 2
+    virtual_router_id 51
+    priority {{ keepalived_priority }}
+    advert_int 1
+
+    authentication {
+        auth_type PASS
+        auth_pass 1234
+    }
+
+    virtual_ipaddress {
+        172.31.80.100/24 dev ens3
+    }
+
+    track_script {
+        chk_proxysql
+    }
+}
+
+# ====== External Network ======
+vrrp_instance VI_external {
+    state {{ keepalived_state }}
+    interface br-ex
+    version 2
+    virtual_router_id 61
+    priority {{ keepalived_priority }}
+    advert_int 1
+
+    authentication {
+        auth_type PASS
+        auth_pass 1234
+    }
+
+    virtual_ipaddress {
+        172.31.249.100/32 dev br-ex
+    }
+
+    track_script {
+        chk_haproxy
+    }
+}

@@ -1,0 +1,45 @@
+---
+- name: Cek status cluster (jika service sedang jalan)
+  ansible.builtin.shell: |
+    mysql -uroot -p'{{ mysql_root_password }}' -Nse "SHOW STATUS LIKE 'wsrep_cluster_status';" 2>/dev/null | awk '{print $2}'
+  register: cluster_status
+  changed_when: false
+  failed_when: false
+
+- name: Cek ukuran cluster
+  ansible.builtin.shell: |
+    mysql -uroot -p'{{ mysql_root_password }}' -Nse "SHOW STATUS LIKE 'wsrep_cluster_size';" 2>/dev/null | awk '{print $2}'
+  register: cluster_size
+  changed_when: false
+  failed_when: false
+
+- name: Tentukan apakah butuh bootstrap
+  ansible.builtin.set_fact:
+    need_bootstrap: "{{ (cluster_status.stdout | default('Non-Primary')) != 'Primary' or (cluster_size.stdout | default('0')) | int == 0 }}"
+
+- name: Stop MariaDB sebelum bootstrap jika diperlukan
+  ansible.builtin.systemd:
+    name: mariadb
+    state: stopped
+  when: need_bootstrap | bool and inventory_hostname == groups['controllers'][0]
+
+- name: Bootstrap cluster di node pertama jika Non-Primary
+  ansible.builtin.shell: |
+    set -e
+    systemctl set-environment _WSREP_NEW_CLUSTER=--wsrep-new-cluster
+    systemctl start mariadb
+    systemctl unset-environment _WSREP_NEW_CLUSTER
+  when: need_bootstrap | bool and inventory_hostname == groups['controllers'][0]
+
+- name: Tunggu MariaDB setelah bootstrap
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 3306
+    timeout: 120
+  when: need_bootstrap | bool and inventory_hostname == groups['controllers'][0]
+
+- name: Jalankan ulang service di node lain jika cluster sudah primary
+  ansible.builtin.systemd:
+    name: mariadb
+    state: restarted
+  when: need_bootstrap | bool and inventory_hostname != groups['controllers'][0]

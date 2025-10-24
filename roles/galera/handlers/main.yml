@@ -1,0 +1,14 @@
+---
+# ====== Retsart MariaDB ======
+- name: Restart MariaDB
+  ansible.builtin.systemd:
+    name: mariadb
+    state: restarted
+    enabled: true
+  when: not (need_bootstrap | default(false) | bool and inventory_hostname == groups['controllers'][0])
+
+- name: Wait for MariaDB
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 3306
+    timeout: 90
