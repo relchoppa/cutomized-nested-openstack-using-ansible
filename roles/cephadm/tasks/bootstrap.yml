@@ -1,0 +1,15 @@
+---
+- name: Bootstrap Ceph cluster
+  ansible.builtin.command: >
+    cephadm bootstrap
+    --mon-ip {{ ansible_host }}
+    --initial-dashboard-user admin
+    --initial-dashboard-password admin
+    --ssh-user root
+  args:
+    creates: /etc/ceph/ceph.conf
+
+- name: Export Ceph public key
+  ansible.builtin.command: cephadm shell -- ceph auth export
+  register: ceph_pub
+  changed_when: false

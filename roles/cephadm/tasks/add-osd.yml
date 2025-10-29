@@ -1,0 +1,19 @@
+---
+# Cephadm menambahkan OSD 
+- name: List device yang tersedia dari host bootstrap
+  ansible.builtin.command:
+    cmd: cephadm shell -- ceph orch device ls --format json
+  register: ceph_devices
+  changed_when: false
+  delegate_to: controller-01
+
+- name: Menambahkan device OSDs yang tersedia dari host bootstrap
+  ansible.builtin.command:
+    cmd: cephadm shell -- ceph orch apply osd --all-available-devices
+  when: >
+    (
+      ceph_devices.stdout | from_json |
+      map(attribute='devices') | flatten |
+      selectattr('available', 'equalto', true) | list | length
+    ) > 0
+  delegate_to: controller-01
