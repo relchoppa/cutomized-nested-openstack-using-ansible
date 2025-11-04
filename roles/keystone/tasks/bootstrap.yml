@@ -1,0 +1,37 @@
+---
+# === Jalankan hanya di controller-01 ===
+
+# 1. Sync database hanya sekali
+- name: Jalankan keystone-manage db_sync
+  ansible.builtin.command: su -s /bin/sh -c "keystone-manage db_sync" keystone
+  args:
+    creates: /var/lib/keystone/.db_synced
+
+# 2. Setup Fernet & Credential keys (hanya jika belum ada)
+- name: Setup fernet keys (once)
+  ansible.builtin.command: keystone-manage fernet_setup --keystone-user keystone --keystone-group keystone
+  args:
+    creates: /etc/keystone/fernet-keys/0
+
+- name: Setup credential keys (once)
+  ansible.builtin.command: keystone-manage credential_setup --keystone-user keystone --keystone-group keystone
+  args:
+    creates: /etc/keystone/credential-keys/0
+
+# 3. Bootstrap Keystone (once)
+- name: Bootstrap Keystone service
+  ansible.builtin.command: >
+    keystone-manage bootstrap
+    --bootstrap-password {{ keystone_admin_password }}
+    --bootstrap-admin-url http://{{ keystone_vip }}:5000/v3/
+    --bootstrap-internal-url http://{{ keystone_vip }}:5000/v3/
+    --bootstrap-public-url http://{{ keystone_vip }}:5000/v3/
+    --bootstrap-region-id {{ keystone_region }}
+  args:
+    creates: /var/lib/keystone/.bootstrapped
+
+# 4. Tandai sudah bootstrap
+- name: Tandai sudah bootstrap
+  ansible.builtin.file:
+    path: /var/lib/keystone/.bootstrapped
+    state: touch

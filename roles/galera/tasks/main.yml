@@ -21,7 +21,7 @@
     owner: root
     group: root
     mode: '0644'
-  notify: 
+  notify:
     - Restart MariaDB
     - Wait for MariaDB
 
@@ -32,7 +32,7 @@
     owner: root
     group: root
     mode: '0644'
-  notify: 
+  notify:
     - Restart MariaDB
     - Wait for MariaDB
 
@@ -52,6 +52,10 @@
     host: 127.0.0.1
     port: 3306
     timeout: 90
+
+- name: Provision all OpenStack databases and users
+  ansible.builtin.include_tasks: openstack-db.yml
+  when: inventory_hostname == groups['controllers'][0]
 
 # ====== Verifikasi ======
 - name: Show wsrep status

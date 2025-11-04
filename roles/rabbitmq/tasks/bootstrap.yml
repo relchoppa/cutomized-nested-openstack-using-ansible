@@ -80,4 +80,3 @@
   register: rabbitmq_plugins
   changed_when: "'Enabling plugins' in rabbitmq_plugins.stdout"
   failed_when: false
-

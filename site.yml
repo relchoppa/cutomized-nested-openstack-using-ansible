@@ -1,3 +1,14 @@
+- hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Ensure required Ansible collections are installed
+      ansible.builtin.command: ansible-galaxy collection install -r collections/requirements.yml
+      changed_when: false
+      run_once: true
+      tags: always
+
+# Main deployment play
 - hosts: controllers
   become: true
   serial: 1
@@ -9,6 +20,8 @@
     - galera
     - proxysql
     - rabbitmq
+    - cephadm
+    - keystone
 
   post_tasks:
     - name: Bootstrap Galera cluster (run sequentially)

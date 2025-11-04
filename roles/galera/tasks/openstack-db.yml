@@ -1,0 +1,38 @@
+---
+- name: Install MySQL Python dependency
+  ansible.builtin.package:
+    name: python3-pymysql
+    state: present
+
+- block:
+    - name: Create OpenStack databases
+      community.mysql.mysql_db:
+        name: "{{ item.name }}"
+        state: present
+        login_user: root
+        login_password: "{{ mysql_root_password }}"
+      loop: "{{ openstack_databases }}"
+
+    - name: Create OpenStack users and grant privileges
+      community.mysql.mysql_user:
+        name: "{{ db.user }}"
+        password: "{{ db.password }}"
+        host: "{{ host }}"
+        priv: "{{ db.name }}.*:ALL"
+        state: present
+        login_user: root
+        login_password: "{{ mysql_root_password }}"
+      loop: "{{ openstack_databases | subelements('hosts') }}"
+      loop_control:
+        loop_var: dbpair
+      vars:
+        db: "{{ dbpair.0 }}"
+        host: "{{ dbpair.1 }}"
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Show created databases
+  ansible.builtin.shell: "mysql -uroot -p'{{ mysql_root_password }}' -e 'SHOW DATABASES;'"
+  register: dbs
+  changed_when: false
+- debug:
+    var: dbs.stdout_lines

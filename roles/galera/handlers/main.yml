@@ -1,5 +1,5 @@
 ---
-# ====== Retsart MariaDB ======
+# ====== Restart MariaDB ======
 - name: Restart MariaDB
   ansible.builtin.systemd:
     name: mariadb

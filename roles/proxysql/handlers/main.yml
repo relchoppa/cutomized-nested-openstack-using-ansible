@@ -1,5 +1,5 @@
 ---
-# ====== Restart ProxySQL ======
+# Restart ProxySQL
 - name: Restart proxysql
   systemd:
     name: proxysql

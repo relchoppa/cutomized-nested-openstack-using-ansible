@@ -1,5 +1,4 @@
 ---
-# ====== Restart Keepalived ======
 - name: Restart keepalived
   service:
     name: keepalived
