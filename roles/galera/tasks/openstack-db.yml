@@ -11,7 +11,9 @@
         state: present
         login_user: root
         login_password: "{{ mysql_root_password }}"
+        login_unix_socket: /run/mysqld/mysqld.sock
       loop: "{{ openstack_databases }}"
+      become: true
 
     - name: Create OpenStack users and grant privileges
       community.mysql.mysql_user:
@@ -22,17 +24,24 @@
         state: present
         login_user: root
         login_password: "{{ mysql_root_password }}"
+        login_unix_socket: /run/mysqld/mysqld.sock
       loop: "{{ openstack_databases | subelements('hosts') }}"
       loop_control:
         loop_var: dbpair
       vars:
         db: "{{ dbpair.0 }}"
         host: "{{ dbpair.1 }}"
+      become: true
+
   when: inventory_hostname == groups['controllers'][0]
 
 - name: Show created databases
-  ansible.builtin.shell: "mysql -uroot -p'{{ mysql_root_password }}' -e 'SHOW DATABASES;'"
+  ansible.builtin.shell: "mysql -S /run/mysqld/mysqld.sock -e 'SHOW DATABASES;'"
   register: dbs
   changed_when: false
-- debug:
+  become: true
+
+- name: Debug output
+  ansible.builtin.debug:
     var: dbs.stdout_lines
+  when: inventory_hostname == groups['controllers'][0]

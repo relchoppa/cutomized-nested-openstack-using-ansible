@@ -1,4 +1,4 @@
-<VirtualHost *:5000>
+<VirtualHost {{ ansible_host }}:5000>
     ServerName {{ inventory_hostname }}
 
     WSGIDaemonProcess keystone-public user=keystone group=keystone processes=4 threads=1 display-name=%{GROUP}
