@@ -22,6 +22,7 @@
     - rabbitmq
     - cephadm
     - keystone
+    - glance
 
   post_tasks:
     - name: Bootstrap Galera cluster (run sequentially)
@@ -29,3 +30,7 @@
 
     - name: Bootstrap RabbitMQ cluster (idempotent)
       include_tasks: roles/rabbitmq/tasks/bootstrap.yml
+
+    - name: Bootstrap Glance API (idempotent)
+      include_tasks: roles/glance/tasks/bootstrap.yml
+      when: inventory_hostname == groups['controllers'][0]

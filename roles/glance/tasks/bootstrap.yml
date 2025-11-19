@@ -1,0 +1,104 @@
+--- 
+# ============================
+# Glance DB Sync
+# ============================
+
+- name: Run glance-manage db_sync
+  ansible.builtin.command: >
+    su -s /bin/sh -c "glance-manage db_sync" glance
+  become: yes
+  args:
+    creates: /var/lib/glance/.db_synced
+
+- name: Mark db synced
+  ansible.builtin.file:
+    path: /var/lib/glance/.db_synced
+    state: touch
+  become: yes
+
+
+# ============================
+# Keystone Bootstrap for Glance
+# ============================
+
+# Ensure service project exists
+- name: Check service project
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack project show service
+  register: service_project_check
+  failed_when: false
+  changed_when: false
+
+- name: Create service project
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack project create --domain Default --description "Service Project" service
+  args:
+    executable: /bin/bash
+  when: service_project_check.rc != 0
+
+
+# Ensure glance user exists
+- name: Check glance user
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack user show glance
+  register: glance_user_check
+  failed_when: false
+  changed_when: false
+
+- name: Create glance user
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack user create --domain Default --password {{ glance_keystone_password }} glance
+  args:
+    executable: /bin/bash
+  when: glance_user_check.rc != 0
+
+
+# Assign admin role to glance
+- name: Assign admin role to glance
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack role add --project service --user glance admin
+  args:
+    executable: /bin/bash
+
+
+# ============================
+# Glance Service Registration
+# ============================
+
+- name: Check glance service
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack service show image
+  register: glance_service_check
+  failed_when: false
+  changed_when: false
+
+- name: Create glance service
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack service create --name glance --description "OpenStack Image Service" image
+  args:
+    executable: /bin/bash
+  when: glance_service_check.rc != 0
+
+
+# ============================
+# Glance Endpoints
+# ============================
+
+- name: Create endpoints
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack endpoint create --region {{ keystone_region }} image {{ item.interface }} http://{{ glance_vip }}:9292
+  args:
+    executable: /bin/bash
+  loop:
+    - { interface: "public" }
+    - { interface: "internal" }
+    - { interface: "admin" }
+

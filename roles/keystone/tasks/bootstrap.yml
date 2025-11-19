@@ -30,6 +30,22 @@
   args:
     creates: /var/lib/keystone/.bootstrapped
 
+- name: Cek service projek
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack project show service
+  register: service_project_check
+  failed_when: false
+  changed_when: false
+
+- name: Buat service projek
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack project create --domain Default --description "Service Project" service
+  args:
+    executable: /bin/bash
+  when: service_project_check.rc != 0
+
 # 4. Tandai sudah bootstrap
 - name: Tandai sudah bootstrap
   ansible.builtin.file:

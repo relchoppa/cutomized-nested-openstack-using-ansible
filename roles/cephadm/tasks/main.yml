@@ -153,6 +153,69 @@
     - inventory_hostname == groups['controllers'][0]
     - item not in (ceph_hosts.stdout | from_json | map(attribute='hostname') | list)
 
+# ============================================================================
+#  CEPH CONFIG UNTUK GLANCE (POOL + USER + KEYRING)
+# ============================================================================
+
+# --- 1. Pastikan pool 'images' ada (jalan sekali di controller-01) ---
+- name: Cek daftar pool Ceph
+  ansible.builtin.command: cephadm shell -- ceph osd pool ls --format json
+  register: ceph_pool_list
+  changed_when: false
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- name: Buat pool 'images' jika belum ada
+  ansible.builtin.command: cephadm shell -- ceph osd pool create images 64
+  when: "'images' not in (ceph_pool_list.stdout | from_json | list)"
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+
+# --- 2. Pastikan user client.glance ada (jalan sekali di controller-01) ---
+- name: Buat / update user client.glance dengan caps RBD
+  ansible.builtin.command: >
+    cephadm shell -- ceph auth get-or-create client.glance
+    mon 'profile rbd'
+    osd 'profile rbd pool=images'
+    mgr 'profile rbd'
+  register: ceph_glance_user
+  changed_when: >
+    'created' in ceph_glance_user.stdout or
+    'added' in ceph_glance_user.stdout
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+
+# --- 3. Export keyring client.glance (sekali saja, di controller-01) ---
+- name: Export raw keyring client.glance dari Ceph
+  ansible.builtin.command: >
+    cephadm shell -- ceph auth get client.glance
+  register: glance_keyring_raw
+  changed_when: false
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+
+# --- 4. Tulis keyring di SEMUA controller dengan isi yang sama ---
+- name: Tulis keyring client.glance ke /etc/ceph/ceph.client.glance.keyring di semua controller
+  ansible.builtin.copy:
+    dest: /etc/ceph/ceph.client.glance.keyring
+    content: "{{ glance_keyring_raw.stdout }}"
+    owner: root
+    group: root
+    mode: '0600'
+  when: glance_keyring_raw.stdout is defined
+
+
+# --- 5. Set owner & permission agar bisa diakses service Glance ---
+- name: Set permission keyring untuk Glance (root-only)
+  ansible.builtin.file:
+    path: /etc/ceph/ceph.client.glance.keyring
+    owner: root
+    group: root
+    mode: '0600'
+
 # ==========================================
 # Debugging dan status
 # ==========================================

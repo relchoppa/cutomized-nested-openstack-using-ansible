@@ -159,3 +159,14 @@ keystone_region: "RegionOne"
 keystone_db: "{{ (openstack_databases | selectattr('name', 'equalto', 'keystone') | first).name }}"
 keystone_db_user: "{{ (openstack_databases | selectattr('name', 'equalto', 'keystone') | first).user }}"
 keystone_db_password: "{{ (openstack_databases | selectattr('name', 'equalto', 'keystone') | first).password }}"
+
+###########################
+#######    Glance   #######
+###########################
+glance_bind_port: 9292
+glance_vip: 172.31.80.100
+glance_keystone_password: password
+glance_rbd_pool: images
+glance_rbd_user: glance
+glance_rbd_ceph_conf: /etc/ceph/ceph.conf
+

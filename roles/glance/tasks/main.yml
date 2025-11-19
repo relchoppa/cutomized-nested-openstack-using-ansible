@@ -1,0 +1,48 @@
+---
+# === 1. Install paket Glance + Ceph client ===
+- name: Install Glance and dependencies
+  ansible.builtin.package:
+    name:
+      - glance
+      - python3-glanceclient
+      - python3-rbd         # akses RBD
+      - ceph-common         # ceph.conf, rbd cli, dll
+    state: present
+  tags: glance
+
+# === 2. Pastikan direktori config ada ===
+- name: Ensure /etc/glance exists
+  ansible.builtin.file:
+    path: /etc/glance
+    state: directory
+    owner: root
+    group: glance
+    mode: "0750"
+  tags: glance
+
+# === 3. Deploy glance-api.conf dari template ===
+- name: Deploy glance-api.conf
+  ansible.builtin.template:
+    src: glance-api.conf.j2
+    dest: /etc/glance/glance-api.conf
+    owner: root
+    group: glance
+    mode: "0640"
+  notify: Restart glance api
+  tags: glance
+
+# === 4. Pastikan service aktif di semua controller ===
+- name: Enable and start glance-api service
+  ansible.builtin.service:
+    name: glance-api
+    enabled: yes
+    state: started
+  tags: glance
+
+# === 5. Jalankan bootstrap (db_sync + keystone registration) hanya di controller-01 ===
+- name: Include Glance bootstrap tasks on first controller
+  ansible.builtin.include_tasks: bootstrap.yml
+  when: inventory_hostname == groups['controllers'][0]
+  tags:
+    - glance
+    - glance-bootstrap

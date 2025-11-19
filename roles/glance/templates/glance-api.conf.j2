@@ -1,0 +1,44 @@
+[DEFAULT]
+# Bind ke IP lokal masing-masing controller (IP management)
+bind_host = {{ glance_bind_host | default(ansible_host) }}
+bind_port = {{ glance_bind_port | default(9292) }}
+
+# (Opsional) Logging dasar
+log_dir = /var/log/glance
+
+{% set glance_db = (openstack_databases | selectattr('name', 'equalto', 'glance') | list).0 %}
+
+[database]
+connection = mysql+pymysql://{{ glance_db.user }}:{{ glance_db.password }}@{{ mysql_vip | default(glance_vip) }}/glance
+
+[keystone_authtoken]
+www_authenticate_uri = http://{{ keystone_vip }}:5000
+auth_url = http://{{ keystone_vip }}:5000
+
+# Memcached di semua controller
+memcached_servers = {% for host in groups['controllers'] %}{{ hostvars[host].galera_ip }}:11211{% if not loop.last %},{% endif %}{% endfor %}
+
+auth_type = password
+project_domain_name = Default
+user_domain_name = Default
+project_name = service
+username = glance
+password = {{ glance_keystone_password }}
+
+# Keamanan & keandalan
+delay_auth_decision = False
+service_token_roles_required = True
+
+[paste_deploy]
+flavor = keystone
+
+[glance_store]
+stores = rbd,http
+default_store = rbd
+
+rbd_store_pool = {{ glance_rbd_pool }}
+rbd_store_user = {{ glance_rbd_user }}
+rbd_store_ceph_conf = {{ glance_rbd_ceph_conf }}
+
+# Optional tapi berguna untuk debug
+show_image_direct_url = True
