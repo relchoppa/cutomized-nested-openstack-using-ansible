@@ -166,7 +166,9 @@
 # ====== Bootstrap cluster ======
 - name: Bootstrap/join OVN RAFT cluster
   import_tasks: bootstrap.yml
-  when: configure_ovn_central | default(true) | bool
+  when:
+    - inventory_hostname in groups['controllers']
+    - configure_ovn_central | default(true) | bool
 
 # ====== Start & menunggu socket cluster ======
 - name: Start ovn-ovsdb-server services

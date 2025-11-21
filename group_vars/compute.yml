@@ -1,0 +1,20 @@
+mgmt_iface: "ens3"
+external_iface: "ens4"
+external_bridge: "br-ex"
+
+configure_ovn_central: false
+ovn_install_central: false
+
+# IP local compute untuk geneve encap
+ovn_local_ip: "{{ ansible_host }}"
+
+# OVN Ports
+ovn_nb_port: 6641
+ovn_sb_port: 6642
+
+# Ambil IP controller untuk SB remotes
+ovn_cluster_ips: "{{ groups['controllers'] | map('extract', hostvars, 'ovn_local_ip') | list }}"
+
+ovn_sb_remotes_controller: "{{ ovn_cluster_ips
+  | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ (ovn_sb_port|string))
+  | join(',') }}"

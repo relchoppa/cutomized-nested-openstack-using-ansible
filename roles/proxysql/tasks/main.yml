@@ -16,7 +16,7 @@
     mode: '0644'
   register: proxysql_pkg
 
-# ====== Install ProxySQL ======
+# ====== Install ProxySQL from downloaded package ======
 - name: Install ProxySQL from downloaded package
   apt:
     deb: /tmp/proxysql_2.4.7-ubuntu22_amd64.deb
@@ -46,9 +46,9 @@
     DELETE FROM mysql_servers WHERE hostgroup_id=10;
     INSERT INTO mysql_servers(hostgroup_id,hostname,port,max_connections)
     VALUES
-    (10,'{{ hostvars[groups['controllers'][0]]['galera_ip'] }}',3306,200),
-    (10,'{{ hostvars[groups['controllers'][1]]['galera_ip'] }}',3306,200),
-    (10,'{{ hostvars[groups['controllers'][2]]['galera_ip'] }}',3306,200);
+      (10,'{{ hostvars[groups['controllers'][0]]['galera_ip'] }}',3306,200),
+      (10,'{{ hostvars[groups['controllers'][1]]['galera_ip'] }}',3306,200),
+      (10,'{{ hostvars[groups['controllers'][2]]['galera_ip'] }}',3306,200);
 
     LOAD MYSQL SERVERS TO RUNTIME;
     SAVE MYSQL SERVERS TO DISK;
@@ -73,3 +73,4 @@
   when: inventory_hostname == groups['controllers'][0]
   register: proxysql_sync
   changed_when: "'ERROR' not in proxysql_sync.stderr"
+

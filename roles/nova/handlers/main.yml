@@ -1,0 +1,17 @@
+---
+- name: restart nova controller services
+  service:
+    name: "{{ item }}"
+    state: restarted
+    enabled: yes
+  loop:
+    - nova-api
+    - nova-scheduler
+    - nova-conductor
+    - nova-novncproxy
+
+- name: restart nova compute service
+  service:
+    name: nova-compute
+    state: restarted
+    enabled: yes

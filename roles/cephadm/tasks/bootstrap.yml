@@ -9,6 +9,21 @@
   args:
     creates: /etc/ceph/ceph.conf
 
+- name: Fix podman lock before cephadm operations
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /var/lib/containers/storage/db.sql
+    - /var/lib/containers/storage/overlay-images/images.lock
+    - /var/lib/containers/storage/overlay-containers/containers.lock
+  ignore_errors: true
+
+- name: Restart podman before cephadm usage
+  systemd:
+    name: podman
+    state: restarted
+
 - name: Export Ceph public key
   ansible.builtin.command: cephadm shell -- ceph auth export
   register: ceph_pub

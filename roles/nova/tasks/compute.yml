@@ -1,0 +1,28 @@
+---
+# === Install Nova Compute ===
+
+- name: Install nova compute packages
+  apt:
+    name:
+      - nova-compute
+      - libvirt-daemon-system
+      - libvirt-clients
+      - qemu-kvm
+    state: present
+    update_cache: yes
+
+- name: Ensure libvirt service enabled
+  systemd:
+    name: libvirtd
+    enabled: yes
+    state: started
+
+- name: Deploy nova compute config
+  template:
+    src: nova-compute.conf.j2
+    dest: /etc/nova/nova.conf
+    owner: nova
+    group: nova
+    mode: 0640
+  notify:
+    - restart nova compute service

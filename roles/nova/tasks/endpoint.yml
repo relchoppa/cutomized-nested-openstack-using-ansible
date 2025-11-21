@@ -1,0 +1,61 @@
+---
+# ======================================
+# Nova Keystone Registration (idempotent)
+# ======================================
+
+# === Check if nova service exists ===
+- name: Check Nova service
+  shell: |
+    source /root/admin-openrc
+    openstack service show compute
+  register: nova_service_check
+  failed_when: false
+  changed_when: false
+
+- name: Create Nova service
+  shell: |
+    source /root/admin-openrc
+    openstack service create --name nova --description "OpenStack Compute" compute
+  when: nova_service_check.rc != 0
+  args:
+    executable: /bin/bash
+
+
+# === Ensure endpoints exist ===
+- name: Check Nova endpoints
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service compute -f value -c Interface
+  register: nova_endpoints
+  failed_when: false
+  changed_when: false
+  args:
+    executable: /bin/bash
+
+# PUBLIC
+- name: Create Nova public endpoint
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} compute public http://{{ vip_address }}:8774/v2.1
+  when: "'public' not in nova_endpoints.stdout"
+  args:
+    executable: /bin/bash
+
+# INTERNAL
+- name: Create Nova internal endpoint
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} compute internal http://{{ vip_address }}:8774/v2.1
+  when: "'internal' not in nova_endpoints.stdout"
+  args:
+    executable: /bin/bash
+
+# ADMIN
+- name: Create Nova admin endpoint
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} compute admin http://{{ vip_address }}:8774/v2.1
+  when: "'admin' not in nova_endpoints.stdout"
+  args:
+    executable: /bin/bash
+

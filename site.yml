@@ -8,7 +8,7 @@
       run_once: true
       tags: always
 
-# Main deployment play
+# Deployment Controller
 - hosts: controllers
   become: true
   serial: 1
@@ -23,6 +23,8 @@
     - cephadm
     - keystone
     - glance
+    - nova
+    - fix-eventlet
 
   post_tasks:
     - name: Bootstrap Galera cluster (run sequentially)
@@ -34,3 +36,10 @@
     - name: Bootstrap Glance API (idempotent)
       include_tasks: roles/glance/tasks/bootstrap.yml
       when: inventory_hostname == groups['controllers'][0]
+
+# Deployment Compute
+- hosts: compute
+  become: true
+  roles:
+    - ovs-ovn
+    - nova

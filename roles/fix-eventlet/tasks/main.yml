@@ -1,0 +1,48 @@
+---
+# === Fix eventlet + Nova monkey patch for Python 3.12 ===
+
+# 0. Pastikan eventlet versi distro terpasang
+- name: Ensure python3-eventlet package is installed
+  apt:
+    name: python3-eventlet
+    state: present
+    update_cache: yes
+
+# 1. Cek lokasi patcher.py eventlet dari paket distro
+- name: Stat eventlet patcher.py
+  stat:
+    path: /usr/lib/python3/dist-packages/eventlet/patcher.py
+  register: eventlet_patcher
+
+# 2. Patch RLock issue — hanya dijalankan di controller-01
+- name: Patch eventlet RLock for nova on Python 3.12
+  blockinfile:
+    path: /usr/lib/python3/dist-packages/eventlet/patcher.py
+    marker: "# {mark} ANSIBLE PATCH FOR PYTHON312"
+    insertafter: EOF
+    block: |
+      import threading
+      # Fix RLock bug for eventlet on Python 3.12
+      if hasattr(threading, "_RLock"):
+          threading.RLock = threading._RLock
+  when:
+    - inventory_hostname == groups['controllers'][0]
+    - eventlet_patcher.stat.exists
+
+# 3. Pastikan semua binary nova menggunakan eventlet monkey_patch()
+- name: Ensure eventlet.monkey_patch is applied to nova binaries
+  blockinfile:
+    path: "/usr/bin/{{ item }}"
+    marker: "# {mark} ANSIBLE MONKEY PATCH"
+    insertbefore: "^from nova\\.cmd"
+    block: |
+      import eventlet
+      eventlet.monkey_patch()
+  loop:
+    - nova-api
+    - nova-conductor
+    - nova-scheduler
+    - nova-novncproxy
+  when: inventory_hostname in groups['controllers']
+  notify: restart nova controller services
+

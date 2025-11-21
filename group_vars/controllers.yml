@@ -134,6 +134,16 @@ openstack_databases:
     password: password
     hosts: ["localhost", "%"]
 
+  - name: nova_api
+    user: nova
+    password: password
+    hosts: ["localhost", "%"]
+
+  - name: nova_cell0
+    user: nova
+    password: password
+    hosts: ["localhost", "%"]
+
   - name: neutron
     user: neutron
     password: password
@@ -169,4 +179,10 @@ glance_keystone_password: password
 glance_rbd_pool: images
 glance_rbd_user: glance
 glance_rbd_ceph_conf: /etc/ceph/ceph.conf
+
+
+###########################
+#####      Nova       #####
+###########################
+nova_db_password: "password"
 

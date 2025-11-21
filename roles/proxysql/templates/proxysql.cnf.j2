@@ -12,6 +12,7 @@ admin_variables=
     cluster_mysql_servers_save_to_disk=true
     cluster_mysql_users_save_to_disk=true
     cluster_proxysql_servers_save_to_disk=true
+    admin_localhost_only=false
 }
 
 # ========== CLUSTER MEMBERS ==========
@@ -44,8 +45,12 @@ mysql_servers =
 # ========== USERS CONFIGURATION ==========
 mysql_users =
 (
-    { username = "root", password = "{{ mysql_root_password }}", default_hostgroup = 10, active = 1 },
-    { username = "openstack", password = "{{ mysql_root_password }}", default_hostgroup = 10, active = 1 }
+    { username = "root",      password = "{{ mysql_root_password }}", default_hostgroup = 10, active = 1 },
+    { username = "keystone",  password = "password",                  default_hostgroup = 10, active = 1 },
+    { username = "glance",    password = "password",                  default_hostgroup = 10, active = 1 },
+    { username = "neutron",   password = "password",                  default_hostgroup = 10, active = 1 },
+    { username = "placement", password = "password",                  default_hostgroup = 10, active = 1 },
+    { username = "nova",      password = "password",                  default_hostgroup = 1,  active = 1 }
 )
 
 # ========== MYSQL QUERY RULES (optional baseline) ==========

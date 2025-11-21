@@ -86,19 +86,44 @@
     executable: /bin/bash
   when: glance_service_check.rc != 0
 
-
 # ============================
-# Glance Endpoints
+# Glance Endpoints (Idempotent)
 # ============================
 
-- name: Create endpoints
-  ansible.builtin.shell: >
-    . /root/admin-openrc &&
-    openstack endpoint create --region {{ keystone_region }} image {{ item.interface }} http://{{ glance_vip }}:9292
+- name: Check existing Glance endpoints
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service image -f value -c Interface
+  register: glance_endpoints
+  failed_when: false
+  changed_when: false
   args:
     executable: /bin/bash
-  loop:
-    - { interface: "public" }
-    - { interface: "internal" }
-    - { interface: "admin" }
+
+# PUBLIC
+- name: Create Glance public endpoint
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} image public http://{{ glance_vip }}:9292
+  when: "'public' not in glance_endpoints.stdout"
+  args:
+    executable: /bin/bash
+
+# INTERNAL
+- name: Create Glance internal endpoint
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} image internal http://{{ glance_vip }}:9292
+  when: "'internal' not in glance_endpoints.stdout"
+  args:
+    executable: /bin/bash
+
+# ADMIN
+- name: Create Glance admin endpoint
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} image admin http://{{ glance_vip }}:9292
+  when: "'admin' not in glance_endpoints.stdout"
+  args:
+    executable: /bin/bash
 

@@ -1,0 +1,74 @@
+[DEFAULT]
+transport_url = rabbit://openstack:password@172.31.80.182:5672,openstack:password@172.31.80.144:5672,openstack:password@172.31.80.84:5672/
+use_neutron = true
+firewall_driver = nova.virt.firewall.NoopFirewallDriver
+state_path = /var/lib/nova
+compute_driver = libvirt.LibvirtDriver
+my_ip = {{ ansible_host }}
+
+[api]
+auth_url = http://172.31.80.100:5000/v3
+auth_strategy = keystone
+metadata_listen = 0.0.0.0
+metadata_listen_port = 8775
+
+[keystone_authtoken]
+www_authenticate_uri = http://172.31.80.100:5000/
+auth_url = http://172.31.80.100:5000/v3
+memcached_servers = controller-01:11211,controller-02:11211,controller-03:11211
+auth_type = password
+project_domain_name = Default
+user_domain_name = Default
+project_name = service
+username = nova
+password = password
+
+[vnc]
+enabled = true
+server_listen = 0.0.0.0
+server_proxyclient_address = {{ ansible_host }}
+novncproxy_base_url = http://172.31.249.100:6080/vnc_auto.html
+
+[glance]
+api_servers = http://controller-01:9292,http://controller-02:9292,http://controller-03:9292
+
+[oslo_messaging_rabbit]
+rabbit_quorum_queue = true
+rabbit_ha_queues = false
+heartbeat_rate = 2
+heartbeat_timeout_threshold = 60
+rabbit_retry_interval = 1
+rabbit_interval_max = 30
+kombu_reconnect_delay = 1.0
+socket_timeout = 30
+
+[libvirt]
+virt_type = kvm
+connection_uri = qemu:///system
+
+[os_vif_ovs]
+ovsdb_connection = unix:/var/run/openvswitch/db.sock
+
+[neutron]
+url = http://172.31.80.100:9696
+auth_url = http://172.31.80.100:5000/v3
+auth_type = password
+project_domain_name = Default
+user_domain_name = Default
+region_name = RegionOne
+project_name = service
+username = neutron
+password = password
+service_metadata_proxy = true
+metadata_proxy_shared_secret = password
+
+[placement]
+region_name = RegionOne
+project_domain_name = Default
+project_name = service
+auth_type = password
+user_domain_name = Default
+auth_url = http://172.31.80.100:5000/v3
+username = placement
+password = password
+endpoint_override = http://172.31.80.100:8778
