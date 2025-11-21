@@ -67,19 +67,6 @@ listen neutron_api
     server {{ host }} {{ hostvars[host].galera_ip }}:9696 check inter 2s fall 3 rise 2
 {% endfor %}
 
-listen nova_metadata
-    bind 172.31.80.100:8775
-    bind 172.31.249.100:8775
-    mode http
-    option httpchk GET /
-    http-check expect status 200
-    option tcpka
-    option tcplog
-    balance source
-{% for host in groups['controllers'] %}
-    server {{ host }} {{ hostvars[host].galera_ip }}:8775 check inter 2s fall 3 rise 2
-{% endfor %}
-
 listen nova_compute_api
     bind 172.31.80.100:8774
     bind 172.31.249.100:8774
