@@ -174,3 +174,6 @@
     group: root
     mode: '0644'
   notify: Restart RabbitMQ
+
+- name: Include user setup tasks
+  ansible.builtin.include_tasks: users.yml

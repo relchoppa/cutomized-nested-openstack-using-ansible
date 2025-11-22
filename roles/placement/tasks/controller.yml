@@ -1,0 +1,56 @@
+---
+# Placement Controller Setup
+
+- name: Install paket Placement API
+  ansible.builtin.apt:
+    name:
+      - placement-api
+      - python3-placement
+    state: present
+    update_cache: yes
+  become: yes
+
+- name: Pastikan direktori /etc/placement ada
+  ansible.builtin.file:
+    path: /etc/placement
+    state: directory
+    owner: placement
+    group: placement
+    mode: "0750"
+  become: yes
+
+- name: Deploy placement.conf
+  ansible.builtin.template:
+    src: placement.conf.j2
+    dest: /etc/placement/placement.conf
+    owner: placement
+    group: placement
+    mode: "0640"
+  notify: Restart apache2
+  become: yes
+
+- name: Deploy Apache site untuk placement-api
+  ansible.builtin.template:
+    src: placement-api.conf.j2
+    dest: /etc/apache2/sites-available/placement-api.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart apache2
+  become: yes
+
+- name: Enable site placement-api di Apache
+  ansible.builtin.command:
+    cmd: a2ensite placement-api
+  args:
+    creates: /etc/apache2/sites-enabled/placement-api.conf
+  notify: Restart apache2
+  become: yes
+
+# DB sync cukup sekali di controller pertama
+- name: Placement DB sync
+  ansible.builtin.command:
+    cmd: placement-manage db sync
+  become: yes
+  when: inventory_hostname == groups['controllers'][0]
+  notify: Restart apache2

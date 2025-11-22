@@ -1,0 +1,32 @@
+---
+# ========================================
+# RabbitMQ User Setup for OpenStack
+# ========================================
+
+- name: List existing RabbitMQ users
+  ansible.builtin.command: rabbitmqctl list_users --formatter json
+  register: rabbitmq_users_raw
+  changed_when: false
+
+- name: Parse RabbitMQ users JSON
+  ansible.builtin.set_fact:
+    rabbitmq_users_list: "{{ rabbitmq_users_raw.stdout | from_json }}"
+
+- name: Ensure openstack user exists
+  ansible.builtin.command: >
+    rabbitmqctl add_user openstack {{ rabbitmq_password }}
+  when: "'openstack' not in (rabbitmq_users_list.keys() | list)"
+  register: add_openstack_user
+  changed_when: add_openstack_user.rc == 0
+
+- name: Set tags for openstack user
+  ansible.builtin.command: rabbitmqctl set_user_tags openstack administrator
+  when: "'openstack' in (rabbitmq_users_list.keys() | list)"
+  register: tag_openstack_user
+  changed_when: tag_openstack_user.rc == 0
+
+- name: Ensure openstack permissions on vhost /
+  ansible.builtin.command: >
+    rabbitmqctl set_permissions -p / openstack ".*" ".*" ".*"
+  register: openstack_permissions
+  changed_when: "'Setting permissions' in openstack_permissions.stdout"

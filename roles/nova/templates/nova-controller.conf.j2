@@ -9,10 +9,10 @@ host = {{ inventory_hostname }}
 osapi_compute_listen = {{ ansible_host }}
 
 [api_database]
-connection = mysql+pymysql://nova:password@172.31.80.100:6033/nova_api
+connection = mysql+pymysql://nova:password@172.31.80.100/nova_api
 
 [database]
-connection = mysql+pymysql://nova:password@172.31.80.100:6033/nova
+connection = mysql+pymysql://nova:password@172.31.80.100/nova
 
 [api]
 auth_strategy = keystone
@@ -29,6 +29,9 @@ user_domain_name = Default
 project_name = service
 username = nova
 password = password
+www_authenticate_uri = http://172.31.80.100:5000
+interface = public
+region_name = RegionOne
 
 [vnc]
 enabled = true

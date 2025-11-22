@@ -22,6 +22,7 @@
     - rabbitmq
     - cephadm
     - keystone
+    - placement
     - glance
     - nova
     - fix-eventlet

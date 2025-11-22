@@ -116,6 +116,11 @@ ceph_dashboard_password: admin
 ceph_bootstrap_host: controller-01
 
 ###########################
+#####     RabbitMQ    #####
+###########################
+rabbitmq_password: "password"
+
+###########################
 ### Database OpenStack  ###
 ###########################
 openstack_databases:
@@ -185,4 +190,12 @@ glance_rbd_ceph_conf: /etc/ceph/ceph.conf
 #####      Nova       #####
 ###########################
 nova_db_password: "password"
+nova_keystone_password: "password"
 
+###########################
+#####    Placement    #####
+###########################
+placement_db: "{{ (openstack_databases | selectattr('name', 'equalto', 'placement') | first).name }}"
+placement_db_user: "{{ (openstack_databases | selectattr('name', 'equalto', 'placement') | first).user }}"
+placement_db_password: "{{ (openstack_databases | selectattr('name', 'equalto', 'placement') | first).password }}"
+placement_keystone_password: "password"

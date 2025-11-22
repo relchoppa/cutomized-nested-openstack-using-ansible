@@ -1,0 +1,12 @@
+<VirtualHost *:8778>
+    WSGIDaemonProcess placement processes=3 threads=1 user=placement group=placement display-name=%{GROUP}
+    WSGIProcessGroup placement
+    WSGIScriptAlias / /usr/bin/placement-api
+
+    ErrorLog /var/log/apache2/placement_error.log
+    CustomLog /var/log/apache2/placement_access.log combined
+
+    <Directory /usr/bin>
+        Require all granted
+    </Directory>
+</VirtualHost>

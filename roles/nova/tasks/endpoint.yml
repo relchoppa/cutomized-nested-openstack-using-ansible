@@ -3,7 +3,46 @@
 # Nova Keystone Registration (idempotent)
 # ======================================
 
-# === Check if nova service exists ===
+# === 0. Ensure Nova user exists ===
+- name: Check if Nova user exists
+  shell: |
+    source /root/admin-openrc
+    openstack user show nova
+  register: nova_user_check
+  failed_when: false
+  changed_when: false
+  args:
+    executable: /bin/bash
+
+- name: Create Nova user
+  shell: |
+    source /root/admin-openrc
+    openstack user create --domain Default --password "{{ nova_keystone_password }}" nova
+  when: nova_user_check.rc != 0
+  args:
+    executable: /bin/bash
+
+# === 1. Ensure Nova user has proper role ===
+- name: Check if Nova user has admin role on service project
+  shell: |
+    source /root/admin-openrc
+    openstack role assignment list --user nova --project service -f value -c Role
+  register: nova_role_check
+  failed_when: false
+  changed_when: false
+  args:
+    executable: /bin/bash
+
+- name: Assign admin role to Nova user
+  shell: |
+    source /root/admin-openrc
+    openstack role add --project service --user nova admin
+  when: "'admin' not in nova_role_check.stdout"
+  args:
+    executable: /bin/bash
+
+
+# === 2. Ensure Nova service exists ===
 - name: Check Nova service
   shell: |
     source /root/admin-openrc
@@ -11,6 +50,8 @@
   register: nova_service_check
   failed_when: false
   changed_when: false
+  args:
+    executable: /bin/bash
 
 - name: Create Nova service
   shell: |
@@ -21,7 +62,7 @@
     executable: /bin/bash
 
 
-# === Ensure endpoints exist ===
+# === 3. Ensure Nova endpoints exist ===
 - name: Check Nova endpoints
   shell: |
     source /root/admin-openrc
