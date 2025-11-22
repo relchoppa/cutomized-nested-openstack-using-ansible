@@ -22,6 +22,7 @@
     - rabbitmq
     - cephadm
     - keystone
+    - portsecurity
     - placement
     - glance
     - nova

@@ -1,0 +1,36 @@
+---
+# Add Allowed-Address-Pairs to Controller Ports (NO disable)
+
+# 1) Ambil ID port dari instance controller
+- name: Get port IDs for controller instances
+  shell: |
+    source /home/init5/admin-openrc
+    openstack port list --server {{ item }} -f value -c ID
+  register: port_ids
+  loop:
+    - controller-01
+    - controller-02
+    - controller-03
+  delegate_to: "{{ baremetal_controller }}"
+  args:
+    executable: /bin/bash
+
+# 2) Gabungkan semua port ID ke satu list
+- name: Build list of controller ports
+  set_fact:
+    controller_ports: "{{ (controller_ports | default([])) + item.stdout_lines }}"
+  loop: "{{ port_ids.results }}"
+
+# 3) Tambahkan allowed-address-pairs (VIP internal & VIP external)
+- name: Add allowed-address pairs on all controller ports
+  shell: |
+    source /home/init5/admin-openrc
+    openstack port set \
+      --allowed-address ip-address={{ vip_internal }} \
+      --allowed-address ip-address={{ vip_external }} \
+      {{ item }}
+  loop: "{{ controller_ports }}"
+  delegate_to: "{{ baremetal_controller }}"
+  args:
+    executable: /bin/bash
+

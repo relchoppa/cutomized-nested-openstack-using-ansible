@@ -121,6 +121,16 @@ ceph_bootstrap_host: controller-01
 rabbitmq_password: "password"
 
 ###########################
+## Disable Port Security ##
+###########################
+# Mematikan Port Security di OpenStack Baremetal
+vip_internal: "172.31.80.100"
+vip_external: "172.31.249.100"
+
+baremetal_controller: "172.31.0.254"
+baremetal_user: "init5"
+
+###########################
 ### Database OpenStack  ###
 ###########################
 openstack_databases:
