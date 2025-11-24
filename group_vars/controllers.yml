@@ -130,6 +130,14 @@ vip_external: "172.31.249.100"
 baremetal_controller: "172.31.0.254"
 baremetal_user: "init5"
 
+
+training_project_name: "Training"
+
+controller_instances:
+  - controller-01
+  - controller-02
+  - controller-03
+
 ###########################
 ### Database OpenStack  ###
 ###########################

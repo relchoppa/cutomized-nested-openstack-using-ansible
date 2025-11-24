@@ -6,13 +6,12 @@
 
 - block:
 
-    # Pastikan database nova, nova_api, nova_cell0 ada
     - name: Ensure Nova databases exist
       community.mysql.mysql_db:
         name: "{{ item }}"
-        encoding: "utf8"
-        collation: "utf8_general_ci"
         state: present
+        encoding: utf8
+        collation: utf8_general_ci
         login_user: root
         login_password: "{{ mysql_root_password }}"
         login_unix_socket: /run/mysqld/mysqld.sock
@@ -21,42 +20,42 @@
         - nova_api
         - nova_cell0
 
-    # Pastikan user nova@'%' ada & punya akses ke semua DB nova*
-    - name: Ensure nova user with full privileges on nova databases (%)
+    - name: Ensure nova user for '%' with correct grants
       community.mysql.mysql_user:
         name: nova
-        password: "{{ nova_db_password }}"
         host: "%"
-        priv: >
-          nova.*:ALL,
-          nova_api.*:ALL,
-          nova_cell0.*:ALL
+        password: "{{ nova_db_password }}"
+        priv:
+          "nova.*": "ALL"
+          "nova_api.*": "ALL"
+          "nova_cell0.*": "ALL"
         state: present
+        append_privs: yes
         login_user: root
         login_password: "{{ mysql_root_password }}"
         login_unix_socket: /run/mysqld/mysqld.sock
 
-    # Opsional tapi aman: nova@localhost (kalau nanti akses langsung ke DB)
     - name: Ensure nova user for localhost
       community.mysql.mysql_user:
         name: nova
-        password: "{{ nova_db_password }}"
         host: "localhost"
-        priv: >
-          nova.*:ALL,
-          nova_api.*:ALL,
-          nova_cell0.*:ALL
+        password: "{{ nova_db_password }}"
+        priv:
+          "nova.*": "ALL"
+          "nova_api.*": "ALL"
+          "nova_cell0.*": "ALL"
         state: present
+        append_privs: yes
         login_user: root
         login_password: "{{ mysql_root_password }}"
         login_unix_socket: /run/mysqld/mysqld.sock
 
     - name: Flush privileges
       community.mysql.mysql_query:
+        query: "FLUSH PRIVILEGES;"
         login_user: root
         login_password: "{{ mysql_root_password }}"
         login_unix_socket: /run/mysqld/mysqld.sock
-        query: "FLUSH PRIVILEGES;"
 
   when: inventory_hostname == groups['controllers'][0]
 

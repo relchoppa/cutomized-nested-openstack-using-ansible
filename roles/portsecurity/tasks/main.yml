@@ -1,36 +1,80 @@
 ---
-# Add Allowed-Address-Pairs to Controller Ports (NO disable)
+# 0) Reset list port (idempotent)
+- name: Init controller_ports fact
+  set_fact:
+    controller_ports: []
 
-# 1) Ambil ID port dari instance controller
-- name: Get port IDs for controller instances
+# 1) Ambil semua server di project Training (JSON biar gampang di-parse)
+- name: Get servers in Training project
   shell: |
-    source /home/init5/admin-openrc
-    openstack port list --server {{ item }} -f value -c ID
-  register: port_ids
-  loop:
-    - controller-01
-    - controller-02
-    - controller-03
+    source /home/{{ baremetal_user }}/admin-openrc
+    openstack server list --project "{{ training_project_name }}" -f json
+  register: training_servers
+  changed_when: false
   delegate_to: "{{ baremetal_controller }}"
   args:
     executable: /bin/bash
 
-# 2) Gabungkan semua port ID ke satu list
+- name: Parse Training servers JSON
+  set_fact:
+    training_servers_parsed: "{{ training_servers.stdout | from_json }}"
+
+# 2) Bangun mapping nama -> ID untuk controller instances
+- name: Build controller server ID map
+  set_fact:
+    controller_server_ids: >-
+      {{
+        controller_server_ids | default({}) |
+        combine({
+          item: (
+            training_servers_parsed
+            | selectattr('Name', 'equalto', item)
+            | map(attribute='ID')
+            | list
+            | first
+          )
+        })
+      }}
+  loop: "{{ controller_instances }}"
+  when: >
+    (training_servers_parsed
+      | selectattr('Name', 'equalto', item)
+      | list
+      | length) > 0
+
+# 3) Debug (optional): lihat map nama -> ID
+- name: Debug controller server IDs
+  debug:
+    var: controller_server_ids
+  when: controller_server_ids is defined
+
+# 4) Ambil port ID per controller (pakai SERVER ID, bukan nama)
+- name: Get ports for each controller instance
+  shell: |
+    source /home/{{ baremetal_user }}/admin-openrc
+    openstack port list --server {{ item.value }} -f value -c ID
+  register: controller_ports_raw
+  loop: "{{ controller_server_ids | dict2items }}"
+  when: item.value is defined
+  delegate_to: "{{ baremetal_controller }}"
+  args:
+    executable: /bin/bash
+
+# 5) Gabungkan semua port ID ke satu list
 - name: Build list of controller ports
   set_fact:
-    controller_ports: "{{ (controller_ports | default([])) + item.stdout_lines }}"
-  loop: "{{ port_ids.results }}"
+    controller_ports: "{{ controller_ports + item.stdout_lines }}"
+  loop: "{{ controller_ports_raw.results }}"
+  when: item.stdout_lines is defined
 
-# 3) Tambahkan allowed-address-pairs (VIP internal & VIP external)
-- name: Add allowed-address pairs on all controller ports
-  shell: |
-    source /home/init5/admin-openrc
-    openstack port set \
-      --allowed-address ip-address={{ vip_internal }} \
-      --allowed-address ip-address={{ vip_external }} \
-      {{ item }}
+- name: Debug controller ports
+  debug:
+    var: controller_ports
+
+# 6) Tambah allowed-address-pairs (IDEMPOTENT)
+- name: Process each controller port
+  include_tasks: port_process.yml
   loop: "{{ controller_ports }}"
-  delegate_to: "{{ baremetal_controller }}"
-  args:
-    executable: /bin/bash
+  loop_control:
+    loop_var: port_id
 

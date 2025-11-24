@@ -1,0 +1,34 @@
+---
+# Process allowed-address-pairs for a single port (idempotent)
+
+- name: Get existing allowed-address-pairs for port
+  shell: |
+    source /home/{{ baremetal_user }}/admin-openrc
+    openstack port show {{ port_id }} -f json
+  register: port_info
+  changed_when: false
+  delegate_to: "{{ baremetal_controller }}"
+  args:
+    executable: /bin/bash
+
+- name: Extract allowed-address-pairs
+  set_fact:
+    current_pairs: "{{ (port_info.stdout | from_json)['allowed_address_pairs'] }}"
+
+- name: Add allowed-address-pairs only if missing
+  shell: |
+    source /home/{{ baremetal_user }}/admin-openrc
+    openstack port set \
+    {% if vip_internal not in (current_pairs | map(attribute='ip_address') | list) %}
+    --allowed-address ip-address={{ vip_internal }} \
+    {% endif %}
+    {% if vip_external not in (current_pairs | map(attribute='ip_address') | list) %}
+    --allowed-address ip-address={{ vip_external }} \
+    {% endif %}
+    {{ port_id }}
+  delegate_to: "{{ baremetal_controller }}"
+  args:
+    executable: /bin/bash
+  when: >
+    vip_internal not in (current_pairs | map(attribute='ip_address') | list)
+    or vip_external not in (current_pairs | map(attribute='ip_address') | list)

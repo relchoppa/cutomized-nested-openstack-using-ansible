@@ -9,6 +9,8 @@
       community.mysql.mysql_db:
         name: "{{ item.name }}"
         state: present
+        encoding: utf8
+        collation: utf8_general_ci
         login_user: root
         login_password: "{{ mysql_root_password }}"
         login_unix_socket: /run/mysqld/mysqld.sock
@@ -20,7 +22,9 @@
         name: "{{ db.user }}"
         password: "{{ db.password }}"
         host: "{{ host }}"
-        priv: "{{ db.name }}.*:ALL"
+        priv:
+          "{{ db.name }}.*": "ALL"
+        append_privs: yes
         state: present
         login_user: root
         login_password: "{{ mysql_root_password }}"
@@ -31,6 +35,7 @@
       vars:
         db: "{{ dbpair.0 }}"
         host: "{{ dbpair.1 }}"
+      when: db.user != "nova"
       become: true
 
   when: inventory_hostname == groups['controllers'][0]
@@ -45,3 +50,4 @@
   ansible.builtin.debug:
     var: dbs.stdout_lines
   when: inventory_hostname == groups['controllers'][0]
+
