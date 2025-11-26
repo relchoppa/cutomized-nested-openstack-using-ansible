@@ -22,6 +22,11 @@
   when: configure_ovn_central | default(false) | bool
 
 # ====== OVN host boleh restart setelah netplan, untuk memastikan OVS datapath aktif ======
+- name: Restart OVN controller
+  service:
+    name: ovn-controller
+    state: restarted
+
 - name: Restart ovn-host
   ansible.builtin.systemd:
     name: ovn-host

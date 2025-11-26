@@ -47,6 +47,9 @@ haproxy_pkg: "haproxy"
 ####   OVS Dan OVN     ####
 ###########################
 
+ovn_is_gateway: true
+ovn_physnet: "physnet1"
+
 # ====== Perubahaan interface untuk OVS ======
 mgmt_iface: "ens3"
 external_iface: "ens4"
@@ -89,9 +92,10 @@ ovn_central_enabled: true
 configure_ovn_central: true
 ovn_install_host: true
 ovn_install_central: true
+ovn_local_ip: "{{ ansible_host }}"
 
-# ====== Paksa rebuild cluster saat deploy berikutnya ======
-ovn_force_rebootstrap: true
+# ====== Set true hanya ketika pertama kali deploy, seterusnya false ======
+ovn_force_rebootstrap: false
 
 ###########################
 ##   ProxySQL Cluster    ##

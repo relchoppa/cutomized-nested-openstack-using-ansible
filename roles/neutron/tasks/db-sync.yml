@@ -1,0 +1,21 @@
+---
+# Mirip Glance: pakai file marker .db_synced
+
+- name: Run neutron-db-manage upgrade head
+  ansible.builtin.command: >
+    su -s /bin/sh -c "neutron-db-manage
+    --config-file /etc/neutron/neutron.conf
+    --config-file /etc/neutron/plugins/ml2/ml2_conf.ini
+    upgrade head" neutron
+  args:
+    creates: /var/lib/neutron/.db_synced
+  become: true
+
+- name: Mark Neutron DB synced
+  ansible.builtin.file:
+    path: /var/lib/neutron/.db_synced
+    state: touch
+    owner: neutron
+    group: neutron
+    mode: "0640"
+  become: true

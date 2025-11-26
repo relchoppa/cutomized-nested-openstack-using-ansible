@@ -1,0 +1,57 @@
+[DEFAULT]
+core_plugin = ml2
+service_plugins = ovn-router
+transport_url = rabbit://{% for h in groups['controllers'] -%}openstack:{{ rabbitmq_password }}@{{ hostvars[h].ansible_host }}:5672{% if not loop.last %},{% endif %}{%- endfor %}/
+auth_strategy = keystone
+state_path = /var/lib/neutron
+lock_path = /var/lib/neutron/lock
+host = {{ inventory_hostname }}
+use_journal = true
+bind_host = {{ ansible_host }}
+bind_port = 9696
+report_interval = 30
+agent_down_time = 120
+debug = true
+notify_nova_on_port_status_changes = true
+notify_nova_on_port_data_changes = true
+
+[ovn]
+ovn_nb_connection = {{ ovn_nb_remotes }}
+ovn_sb_connection = {{ ovn_sb_remotes }}
+ovn_l3_scheduler = leastloaded
+
+[ovs]
+ovsdb_connection = tcp:{{ ansible_host }}:6640
+
+[api]
+auth_strategy = keystone
+
+[database]
+connection = mysql+pymysql://neutron:password@{{ galera_vip }}/neutron
+
+[keystone_authtoken]
+www_authenticate_uri = http://{{ keystone_vip }}:5000
+auth_url = http://{{ keystone_vip }}:5000
+memcached_servers = controller-01:11211,controller-02:11211,controller-03:11211
+auth_type = password
+project_domain_name = Default
+user_domain_name = Default
+project_name = service
+username = neutron
+password = password
+interface = public
+region_name = {{ keystone_region }}
+
+[nova]
+auth_url = http://{{ keystone_vip }}:5000
+auth_type = password
+project_domain_name = Default
+user_domain_name = Default
+region_name = {{ keystone_region }}
+project_name = service
+username = nova
+password = password
+
+[oslo_concurrency]
+lock_path = /var/lib/neutron/lock
+disable_process_locking = False

@@ -1,0 +1,12 @@
+---
+- name: restart neutron-server
+  ansible.builtin.service:
+    name: neutron-server
+    state: restarted
+    enabled: yes
+
+- name: restart neutron-ovn-metadata-agent
+  ansible.builtin.service:
+    name: neutron-ovn-metadata-agent
+    state: restarted
+    enabled: yes

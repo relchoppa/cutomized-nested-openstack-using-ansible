@@ -25,6 +25,7 @@
     - portsecurity
     - placement
     - glance
+    - neutron
     - nova
     - fix-eventlet
 
@@ -45,3 +46,4 @@
   roles:
     - ovs-ovn
     - nova
+    - neutron

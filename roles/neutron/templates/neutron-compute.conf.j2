@@ -1,0 +1,10 @@
+[DEFAULT]
+core_plugin = ml2
+transport_url = rabbit://{% for h in groups['controllers'] -%}openstack:{{ rabbitmq_password }}@{{ hostvars[h].ansible_host }}:5672{% if not loop.last %},{% endif %}{%- endfor %}/
+auth_strategy = keystone
+use_journal = true
+host = {{ inventory_hostname }}
+
+[oslo_concurrency]
+lock_path = /var/lib/neutron/lock
+disable_process_locking = False

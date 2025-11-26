@@ -1,9 +1,12 @@
+vip_address: 172.31.80.100
+
 mgmt_iface: "ens3"
 external_iface: "ens4"
 external_bridge: "br-ex"
 
 configure_ovn_central: false
 ovn_install_central: false
+ovn_install_host: true
 
 # IP local compute untuk geneve encap
 ovn_local_ip: "{{ ansible_host }}"
@@ -18,3 +21,5 @@ ovn_cluster_ips: "{{ groups['controllers'] | map('extract', hostvars, 'ovn_local
 ovn_sb_remotes_controller: "{{ ovn_cluster_ips
   | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ (ovn_sb_port|string))
   | join(',') }}"
+
+rabbitmq_password: "password"

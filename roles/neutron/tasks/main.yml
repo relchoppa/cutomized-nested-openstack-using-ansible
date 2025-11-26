@@ -1,0 +1,8 @@
+---
+- name: Konfigurasi Neutron di controller
+  ansible.builtin.import_tasks: controller.yml
+  when: "'controllers' in group_names"
+
+- name: Konfigurasi Neutron di compute
+  ansible.builtin.import_tasks: compute.yml
+  when: "'compute' in group_names"

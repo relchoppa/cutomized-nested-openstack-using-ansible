@@ -18,15 +18,29 @@
     state: present
   when: ovn_install_central | default(true) | bool
 
+# ====== Deploy /etc/default/ovn-host ======
+- name: Deploy /etc/default/ovn-host
+  template:
+    src: ovn-host.defaults.j2
+    dest: /etc/default/ovn-host
+    owner: root
+    group: root
+    mode: '0644'
+  when:
+    - ovn_install_host | default(true) | bool
+  notify: Restart OVN controller
+
 # ====== Deploy /etc/default/ovn-central ======
-- name: Deploy /etc/default/ovn-central
+- name: Deploy /etc/default/ovn-central (controller only)
   template:
     src: ovn-central.defaults.j2
     dest: /etc/default/ovn-central
     owner: root
     group: root
     mode: '0644'
-  when: configure_ovn_central | default(false) | bool
+  when:
+    - inventory_hostname in groups['controllers']
+    - configure_ovn_central | bool
   notify: Reload systemd
 
 # ====== Memastikan systemd membaca /etc/default/ovn-central ======
@@ -56,17 +70,13 @@
     daemon_reload: true
 
 # ====== OVN host configuration ======
-- name: Set ovn-controller Southbound remotes
-  command: >
-    ovs-vsctl set open . external-ids:ovn-remote="{{ ovn_sb_remotes_controller }}"
-  changed_when: false
-  when: ovn_install_host | default(true) | bool
-
-- name: Set encapsulation geneve + IP lokal
+- name: Set encapsulation geneve + IP lokal (compute only)
   command: >
     ovs-vsctl set open . external-ids:ovn-encap-type=geneve external-ids:ovn-encap-ip="{{ ovn_local_ip }}"
   changed_when: false
-  when: ovn_install_host | default(true) | bool
+  when:
+    - inventory_hostname in groups['compute']
+    - ovn_install_host | default(true) | bool
 
 # ====== Setup network bridge ======
 - name: Gather fresh facts
@@ -141,6 +151,21 @@
     enabled: true
   when: ovn_install_host | default(true) | bool
 
+# ====== Set external_ids OVS untuk controller (chassis registration) ======
+- name: Set external_ids pada controller agar muncul sebagai OVN chassis
+  command: >
+    ovs-vsctl set open . 
+      external-ids:system-id="{{ inventory_hostname }}"
+      external-ids:hostname="{{ inventory_hostname }}"
+      external-ids:ovn-encap-type=geneve
+      external-ids:ovn-encap-ip="{{ ovn_local_ip }}"
+      external-ids:ovn-remote="{{ ovn_sb_remotes_controller }}"
+      external-ids:ovn-bridge-mappings="{{ ovn_physnet }}:{{ external_bridge }}"
+  when:
+    - inventory_hostname in groups['controllers']
+    - ovn_install_host | default(true) | bool
+  changed_when: false
+
 # ====== Bootstrap/Join OVN DB cluster (RAFT) ======
 - name: Pastikan direktori state/log OVN ada
   file:
@@ -197,6 +222,11 @@
     name: ovn-northd
     state: started
     enabled: true
+
+- import_tasks: ovn-gateway.yml
+  when:
+    - inventory_hostname in groups['controllers']
+    - ovn_is_gateway | bool
 
 # ====== Cek status cluster ======
 - name: OVN cluster status
