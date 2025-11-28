@@ -18,17 +18,17 @@
     state: present
   when: ovn_install_central | default(true) | bool
 
-# ====== Deploy /etc/default/ovn-host ======
-- name: Deploy /etc/default/ovn-host
-  template:
-    src: ovn-host.defaults.j2
-    dest: /etc/default/ovn-host
-    owner: root
-    group: root
-    mode: '0644'
-  when:
-    - ovn_install_host | default(true) | bool
-  notify: Restart OVN controller
+## ====== Deploy /etc/default/ovn-host ======
+#- name: Deploy /etc/default/ovn-host
+#  template:
+#    src: ovn-host.defaults.j2
+#    dest: /etc/default/ovn-host
+#    owner: root
+#    group: root
+#    mode: '0644'
+#  when:
+#    - ovn_install_host | default(true) | bool
+#  notify: Restart OVN controller
 
 # ====== Deploy /etc/default/ovn-central ======
 - name: Deploy /etc/default/ovn-central (controller only)

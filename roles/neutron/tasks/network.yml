@@ -1,0 +1,114 @@
+---
+# =======================================================
+# Auto-create Neutron defaults (NO parsing, no bullshit)
+# =======================================================
+
+- name: "Cek provider network {{ neutron_external_network_name }}"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack network show {{ neutron_external_network_name }}
+  args:
+    executable: /bin/bash
+  register: ext_net_check
+  failed_when: false
+  changed_when: false
+
+- name: "Buat provider network jika belum ada"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack network create {{ neutron_external_network_name }} \
+      --external \
+      --provider-network-type flat \
+      --provider-physical-network {{ ovn_physnet }}
+  args:
+    executable: /bin/bash
+  when: ext_net_check.rc != 0
+
+# -------------------------------------------------------
+
+- name: "Cek tenant network {{ neutron_default_network_name }}"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack network show {{ neutron_default_network_name }}
+  args:
+    executable: /bin/bash
+  register: tenant_net_check
+  failed_when: false
+  changed_when: false
+
+- name: "Buat tenant network jika belum ada"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack network create {{ neutron_default_network_name }}
+  args:
+    executable: /bin/bash
+  when: tenant_net_check.rc != 0
+
+# -------------------------------------------------------
+
+- name: "Cek subnet {{ neutron_default_subnet_name }}"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack subnet show {{ neutron_default_subnet_name }}
+  args:
+    executable: /bin/bash
+  register: subnet_check
+  failed_when: false
+  changed_when: false
+
+- name: "Buat subnet jika belum ada"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack subnet create {{ neutron_default_subnet_name }} \
+      --network {{ neutron_default_network_name }} \
+      --subnet-range {{ neutron_default_subnet_cidr }} \
+      --dhcp
+  args:
+    executable: /bin/bash
+  when: subnet_check.rc != 0
+
+# -------------------------------------------------------
+
+- name: "Cek router {{ neutron_default_router_name }}"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack router show {{ neutron_default_router_name }}
+  args:
+    executable: /bin/bash
+  register: router_check
+  failed_when: false
+  changed_when: false
+
+- name: "Buat router jika belum ada"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack router create {{ neutron_default_router_name }}
+  args:
+    executable: /bin/bash
+  when: router_check.rc != 0
+
+# -------------------------------------------------------
+
+- name: "Set external gateway router"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack router set {{ neutron_default_router_name }} \
+      --external-gateway {{ neutron_external_network_name }}
+  args:
+    executable: /bin/bash
+  register: set_gateway
+  failed_when: false
+  changed_when: "'No changes' not in set_gateway.stderr"
+
+# -------------------------------------------------------
+
+- name: "Tambahkan subnet ke router"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack router add subnet {{ neutron_default_router_name }} {{ neutron_default_subnet_name }}
+  args:
+    executable: /bin/bash
+  register: add_subnet
+  failed_when: false
+  changed_when: "'already has interface' not in add_subnet.stderr"
+

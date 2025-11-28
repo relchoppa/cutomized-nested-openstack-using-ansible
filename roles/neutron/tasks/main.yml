@@ -6,3 +6,9 @@
 - name: Konfigurasi Neutron di compute
   ansible.builtin.import_tasks: compute.yml
   when: "'compute' in group_names"
+
+- name: Auto-create Neutron default network
+  import_tasks: network.yml
+  when:
+    - inventory_hostname in groups['controllers']
+    - neutron_auto_create_network | bool

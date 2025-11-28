@@ -95,7 +95,7 @@ ovn_install_central: true
 ovn_local_ip: "{{ ansible_host }}"
 
 # ====== Set true hanya ketika pertama kali deploy, seterusnya false ======
-ovn_force_rebootstrap: false
+ovn_force_rebootstrap: true
 
 ###########################
 ##   ProxySQL Cluster    ##
@@ -141,6 +141,11 @@ controller_instances:
   - controller-01
   - controller-02
   - controller-03
+
+###########################
+####    Admin Openrc   ####
+###########################
+admin_openrc_path: "/home/init5/admin-openrc"
 
 ###########################
 ### Database OpenStack  ###
@@ -221,3 +226,15 @@ placement_db: "{{ (openstack_databases | selectattr('name', 'equalto', 'placemen
 placement_db_user: "{{ (openstack_databases | selectattr('name', 'equalto', 'placement') | first).user }}"
 placement_db_password: "{{ (openstack_databases | selectattr('name', 'equalto', 'placement') | first).password }}"
 placement_keystone_password: "password"
+
+###########################
+#####     Neutron     #####
+###########################
+# ====== Set true hanya ketika pertama kali deploy ======
+neutron_auto_create_network: true
+
+neutron_default_network_name: "demo-net"
+neutron_default_subnet_name: "demo-subnet"
+neutron_default_subnet_cidr: "192.168.100.0/24"
+neutron_default_router_name: "demo-router"
+neutron_external_network_name: "ext-net"
