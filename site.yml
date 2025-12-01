@@ -16,7 +16,6 @@
   roles:
     - ovs-ovn
     - keepalived
-    - tailscale-vip
     - haproxy
     - galera
     - proxysql

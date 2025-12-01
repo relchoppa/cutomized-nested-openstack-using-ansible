@@ -3,3 +3,8 @@
   ansible.builtin.service:
     name: apache2
     state: restarted
+
+- name: Restart memcached
+  ansible.builtin.service:
+    name: memcached
+    state: restarted

@@ -7,6 +7,16 @@
       - python3-memcache
     state: present
 
+# Configure memcached for Horizon
+- name: Deploy memcached configuration
+  ansible.builtin.template:
+    src: memcached.conf.j2
+    dest: /etc/memcached.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart memcached
+
 # Pastikan Apache listen port 80 (Horizon only uses port 80)
 - name: Ensure Apache listens on port 80
   ansible.builtin.lineinfile:

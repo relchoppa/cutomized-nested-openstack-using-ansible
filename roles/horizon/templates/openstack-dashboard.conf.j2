@@ -7,7 +7,7 @@
     WSGIApplicationGroup %{GLOBAL}
 
     # Entry point WSGI Horizon (BENAR → wsgi.py)
-    WSGIScriptAlias / /usr/share/openstack-dashboard/openstack_dashboard/wsgi.py
+    WSGIScriptAlias /horizon /usr/share/openstack-dashboard/openstack_dashboard/wsgi.py
 
     # Static files
     Alias /static /var/lib/openstack-dashboard/static/
