@@ -1,10 +1,6 @@
 ---
-###########################
-#Advertise VIP (Tailscale)#
-###########################
-
-# Tulis Key
-tailscale_auth_key: "tskey-auth-kSgZKkD1fi11CNTRL-zyBQuBfAARUR2Pfiqe51SUxjUSwiJ5vti"
+# NOTES PENTING!
+# Saat pertama kali run playbook, set ovn_force_rebootstrap dan neutron_auto_create True, hanya saat pertama kali run
 
 ###########################
 ## Keepalived & HAProxy  ##
