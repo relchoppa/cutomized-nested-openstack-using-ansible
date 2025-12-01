@@ -16,6 +16,7 @@
   roles:
     - ovs-ovn
     - keepalived
+    - tailscale-vip
     - haproxy
     - galera
     - proxysql
@@ -27,6 +28,7 @@
     - glance
     - neutron
     - nova
+    - horizon
     - fix-eventlet
 
   post_tasks:

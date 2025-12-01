@@ -1,0 +1,36 @@
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.memcached.PyMemcacheCache",
+        "LOCATION": [
+        {% for host in groups['controllers'] %}
+            "{{ hostvars[host].ansible_host }}:11211",
+        {% endfor %}
+        ],
+    }
+}
+
+SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
+SESSION_TIMEOUT = 1800  # 30 menit
+
+OPENSTACK_HOST = "172.31.80.100"
+OPENSTACK_KEYSTONE_URL = "http://172.31.80.100:5000/v3"
+OPENSTACK_KEYSTONE_MULTIDOMAIN_SUPPORT = True
+
+OPENSTACK_API_VERSIONS = {
+    "identity": 3,
+    "image": 2,
+    "volume": 3,
+}
+
+OPENSTACK_KEYSTONE_DEFAULT_DOMAIN = "default"
+OPENSTACK_KEYSTONE_DEFAULT_ROLE = "admin"
+
+ALLOWED_HOSTS = ['*']
+
+WEBROOT = '/'
+
+CSRF_COOKIE_SECURE = False
+SESSION_COOKIE_SECURE = False
+
+TIME_ZONE = "Asia/Jakarta"
+

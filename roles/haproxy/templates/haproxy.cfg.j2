@@ -50,7 +50,7 @@ listen horizon
     mode http
     balance source
     option httpchk GET /
-    http-check expect status 200
+    http-check expect status 302
     option tcpka
     option tcplog
 {% for host in groups['controllers'] %}

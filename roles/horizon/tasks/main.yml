@@ -1,0 +1,65 @@
+---
+# Install paket Horizon + theme
+- name: Install Horizon and dependencies
+  ansible.builtin.package:
+    name:
+      - openstack-dashboard
+      - python3-memcache
+    state: present
+
+# Pastikan Apache listen port 80 (Horizon only uses port 80)
+- name: Ensure Apache listens on port 80
+  ansible.builtin.lineinfile:
+    path: /etc/apache2/ports.conf
+    regexp: '^#?Listen 80'
+    line: 'Listen {{ ansible_host }}:80'
+  notify: Restart Apache
+
+# Deploy local_settings.py
+- name: Deploy Horizon local_settings.py
+  ansible.builtin.template:
+    src: local_settings.py.j2
+    dest: /etc/openstack-dashboard/local_settings.py
+    owner: root
+    group: horizon
+    mode: '0640'
+  notify: Restart Apache
+
+# Remove default Horizon config to avoid duplicate WSGI daemon
+- name: Disable default Horizon Apache config (Ubuntu package)
+  ansible.builtin.command: a2disconf openstack-dashboard
+  ignore_errors: true
+  register: disable_horizon_conf
+  changed_when: disable_horizon_conf.rc == 0
+  notify: Restart Apache
+
+- name: Remove default Horizon config symlink
+  ansible.builtin.file:
+    path: /etc/apache2/conf-enabled/openstack-dashboard.conf
+    state: absent
+  ignore_errors: true
+  notify: Restart Apache
+
+# Deploy VirtualHost untuk Horizon
+- name: Deploy Apache VHost for Horizon
+  ansible.builtin.template:
+    src: openstack-dashboard.conf.j2
+    dest: /etc/apache2/sites-available/openstack-dashboard.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart Apache
+
+# Remove default Apache site
+- name: Disable default Apache VHost
+  ansible.builtin.file:
+    path: /etc/apache2/sites-enabled/000-default.conf
+    state: absent
+  notify: Restart Apache
+
+# Enable Horizon site
+- name: Enable Horizon Apache site
+  ansible.builtin.command: a2ensite openstack-dashboard
+  register: horizon_enable
+  changed_when: true
+  notify: Restart Apache

@@ -1,5 +1,12 @@
 ---
 ###########################
+#Advertise VIP (Tailscale)#
+###########################
+
+# Tulis Key
+tailscale_auth_key: "tskey-auth-kSgZKkD1fi11CNTRL-zyBQuBfAARUR2Pfiqe51SUxjUSwiJ5vti"
+
+###########################
 ## Keepalived & HAProxy  ##
 ###########################
 
@@ -95,7 +102,7 @@ ovn_install_central: true
 ovn_local_ip: "{{ ansible_host }}"
 
 # ====== Set true hanya ketika pertama kali deploy, seterusnya false ======
-ovn_force_rebootstrap: true
+ovn_force_rebootstrap: false
 
 ###########################
 ##   ProxySQL Cluster    ##
@@ -231,7 +238,7 @@ placement_keystone_password: "password"
 #####     Neutron     #####
 ###########################
 # ====== Set true hanya ketika pertama kali deploy ======
-neutron_auto_create_network: true
+neutron_auto_create_network: false
 
 neutron_default_network_name: "demo-net"
 neutron_default_subnet_name: "demo-subnet"

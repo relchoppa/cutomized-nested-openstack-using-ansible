@@ -1,0 +1,31 @@
+<VirtualHost *:80>
+    ServerName {{ inventory_hostname }}
+
+    # Proses WSGI untuk Horizon
+    WSGIDaemonProcess horizon user=horizon group=horizon processes=3 threads=10 display-name=%{GROUP}
+    WSGIProcessGroup horizon
+    WSGIApplicationGroup %{GLOBAL}
+
+    # Entry point WSGI Horizon (BENAR → wsgi.py)
+    WSGIScriptAlias / /usr/share/openstack-dashboard/openstack_dashboard/wsgi.py
+
+    # Static files
+    Alias /static /var/lib/openstack-dashboard/static/
+    Alias /horizon/static /var/lib/openstack-dashboard/static/
+
+    <Directory /usr/share/openstack-dashboard/openstack_dashboard>
+        Require all granted
+    </Directory>
+
+    <Directory /usr/share/openstack-dashboard/openstack_dashboard/wsgi.py>
+        Require all granted
+    </Directory>
+
+    <Directory /var/lib/openstack-dashboard/static>
+        Require all granted
+    </Directory>
+
+    ErrorLog ${APACHE_LOG_DIR}/horizon_error.log
+    CustomLog ${APACHE_LOG_DIR}/horizon_access.log combined
+</VirtualHost>
+

@@ -1,0 +1,63 @@
+---
+# 1. Check if Tailscale is installed
+- name: Check Tailscale binary
+  ansible.builtin.command: which tailscale
+  register: ts_tailscale_check
+  changed_when: false
+  failed_when: false
+
+# 2. Install Tailscale only if NOT installed
+- name: Install Tailscale if not installed
+  ansible.builtin.shell: |
+    curl -fsSL https://tailscale.com/install.sh | sh
+  when: ansible_os_family == "Debian" and ts_tailscale_check.rc != 0
+
+# 3. Check if node is already logged in to Tailscale
+- name: Check Tailscale status
+  ansible.builtin.command: tailscale status
+  register: ts_status
+  failed_when: false
+  changed_when: false
+
+# 4. Login ke Tailscale hanya jika belum login
+- name: Login Tailscale using auth-key
+  ansible.builtin.command: >
+    tailscale up
+    --authkey={{ tailscale_auth_key }}
+    --hostname={{ inventory_hostname }}
+    --accept-routes=true
+  when: "'Logged out' in ts_status.stdout or ts_status.rc != 0"
+  register: ts_login
+  changed_when: "'Logged in' in ts_login.stdout or 'active' in ts_login.stdout"
+
+# 5. Cek VIP internal (172.31.80.100)
+- name: Check if internal VIP is active on this node
+  ansible.builtin.shell: |
+    ip addr show dev ens3 | grep -w "172.31.80.100"
+  register: ts_vip_internal
+  ignore_errors: true
+
+# 6. Cek VIP external (172.31.249.100)
+- name: Check if external VIP is active on this node
+  ansible.builtin.shell: |
+    ip addr show dev br-ex | grep -w "172.31.249.100"
+  register: ts_vip_external
+  ignore_errors: true
+
+# 7. Jika salah satu VIP aktif → advertise SUBNET (bukan /32)
+- name: Advertise OpenStack VIP subnets through Tailscale
+  ansible.builtin.command: >
+    tailscale up
+    --hostname={{ inventory_hostname }}
+    --advertise-routes=172.31.80.0/24,172.31.248.0/22
+    --accept-routes=true
+  when: ts_vip_internal.rc == 0 or ts_vip_external.rc == 0
+
+# 8. Jika TIDAK ada VIP aktif → reset advertising
+- name: Disable advertised routes when not MASTER
+  ansible.builtin.command: >
+    tailscale up
+    --hostname={{ inventory_hostname }}
+    --accept-routes=true
+    --reset
+  when: ts_vip_internal.rc != 0 and ts_vip_external.rc != 0
