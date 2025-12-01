@@ -54,10 +54,10 @@
   when: ts_vip_internal.rc == 0 or ts_vip_external.rc == 0
 
 # 8. Jika TIDAK ada VIP aktif → reset advertising
-- name: Disable advertised routes when not MASTER
-  ansible.builtin.command: >
-    tailscale up
-    --hostname={{ inventory_hostname }}
-    --accept-routes=true
-    --reset
-  when: ts_vip_internal.rc != 0 and ts_vip_external.rc != 0
+#- name: Disable advertised routes when not MASTER
+#  ansible.builtin.command: >
+#    tailscale up
+##    --hostname={{ inventory_hostname }}
+#    --accept-routes=true
+#    --reset
+#  when: ts_vip_internal.rc != 0 and ts_vip_external.rc != 0
