@@ -6,12 +6,12 @@
 ## Keepalived & HAProxy  ##
 ###########################
 
-# ====== VIP untuk layanan Keepalived & HAProxy ======
+# VIP untuk layanan Keepalived & HAProxy
 vip_address: 172.31.80.100
 vip_cidr: 24
 vip_interface: ens3
 
-# ====== HAProxy ======
+# HAProxy
 haproxy_stats_user: stats
 haproxy_stats_pass: "admin"
 haproxy_mysql_port: 3306
@@ -22,7 +22,7 @@ haproxy_mysql_check_pass: "admin"
 ####  Galera Cluster   ####
 ###########################
 
-# ====== Galera ======
+# Galera
 galera_cluster_name: "galera_cluster"
 galera_bind_address: "0.0.0.0"
 galera_wsrep_provider: "/usr/lib/galera/libgalera_smm.so"
@@ -33,12 +33,12 @@ galera_innodb_autoinc_lock_mode: 2
 galera_nodes_ips: "{{ groups['controllers'] | map('extract', hostvars, 'galera_ip') | list }}"
 mysql_root_password: "admin"
 
-# ====== Tuning Galera ======
+# Tuning Galera
 galera_innodb_buffer_pool_size: "1G"
 galera_innodb_log_file_size: "256M"
 galera_max_connections: 4096
 
-# ====== Paket auto-detect untuk Ubuntu ======
+# Paket auto-detect untuk Ubuntu
 mariadb_server_pkg: "mariadb-server"
 galera_pkg: "galera-4"
 mariadb_client_pkg: "mariadb-client"
@@ -49,25 +49,24 @@ haproxy_pkg: "haproxy"
 ###########################
 ####   OVS Dan OVN     ####
 ###########################
-
 ovn_is_gateway: true
 ovn_physnet: "physnet1"
 
-# ====== Perubahaan interface untuk OVS ======
+# Perubahaan interface untuk OVS
 mgmt_iface: "ens3"
 external_iface: "ens4"
 external_bridge: "br-ex"
 
-# ====== OVN ports ======
+# OVN ports
 ovn_nb_port: 6641
 ovn_sb_port: 6642
 ovn_nb_cluster_port: 6643
 ovn_sb_cluster_port: 6644
 
-# ====== Kumpulan IP cluster dari inventory ======
+# Kumpulan IP cluster dari inventory
 ovn_cluster_ips: "{{ groups['controllers'] | map('extract', hostvars, 'ovn_local_ip') | list }}"
 
-# ====== Remotes untuk client connections (digunakan ovn-northd & klien) ======
+# Remotes untuk client connections (digunakan ovn-northd & client)
 ovn_nb_remotes: "{{ ovn_cluster_ips
   | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ (ovn_nb_port|string))
   | join(',') }}"
@@ -76,7 +75,7 @@ ovn_sb_remotes: "{{ ovn_cluster_ips
   | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ (ovn_sb_port|string))
   | join(',') }}"
 
-# ====== Remotes untuk RAFT cluster internal ======
+# Remotes untuk RAFT cluster internal
 ovn_nb_cluster_remotes: "{{ ovn_cluster_ips
   | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ (ovn_nb_cluster_port|string))
   | join(',') }}"
@@ -85,26 +84,26 @@ ovn_sb_cluster_remotes: "{{ ovn_cluster_ips
   | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ (ovn_sb_cluster_port|string))
   | join(',') }}"
 
-# ====== Remote untuk ovn-controller (akses southbound) ======
+# Remote untuk ovn-controller (akses southbound) ======
 ovn_sb_remotes_controller: "{{ ovn_cluster_ips
   | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ (ovn_sb_port|string))
   | join(',') }}"
 
-# ====== Flags ======
+# Kondisi
 ovn_central_enabled: true
 configure_ovn_central: true
 ovn_install_host: true
 ovn_install_central: true
 ovn_local_ip: "{{ ansible_host }}"
 
-# ====== Set true hanya ketika pertama kali deploy, seterusnya false ======
+# Set true hanya ketika pertama kali deploy, seterusnya false
 ovn_force_rebootstrap: false
 
 ###########################
 ##   ProxySQL Cluster    ##
 ###########################
 
-# ====== ProxySQL Configuration ======
+# Variabel Konfigurasi ProxySQL
 proxysql_cluster_user: "proxycluster"
 proxysql_cluster_password: "admin"
 proxysql_monitor_user: "proxysql_monitor"
@@ -130,13 +129,13 @@ rabbitmq_password: "password"
 ###########################
 ## Disable Port Security ##
 ###########################
+
 # Mematikan Port Security di OpenStack Baremetal
 vip_internal: "172.31.80.100"
 vip_external: "172.31.249.100"
 
 baremetal_controller: "172.31.0.254"
 baremetal_user: "init5"
-
 
 training_project_name: "Training"
 
@@ -233,7 +232,8 @@ placement_keystone_password: "password"
 ###########################
 #####     Neutron     #####
 ###########################
-# ====== Set true hanya ketika pertama kali deploy ======
+
+# Set true hanya ketika pertama kali deploy
 neutron_auto_create_network: false
 
 neutron_default_network_name: "demo-net"

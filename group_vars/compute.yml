@@ -1,9 +1,12 @@
+# VIP internal
 vip_address: 172.31.80.100
 
+# Variabel konfigurasi OVS
 mgmt_iface: "ens3"
 external_iface: "ens4"
 external_bridge: "br-ex"
 
+# Variabel konfigurasi OVN
 configure_ovn_central: false
 ovn_install_central: false
 ovn_install_host: true
@@ -11,11 +14,11 @@ ovn_install_host: true
 # IP local compute untuk geneve encap
 ovn_local_ip: "{{ ansible_host }}"
 
-# OVN Ports
+# OVN ports
 ovn_nb_port: 6641
 ovn_sb_port: 6642
 
-# Ambil IP controller untuk SB remotes
+# IP controller untuk SB remotes
 ovn_cluster_ips: "{{ groups['controllers'] | map('extract', hostvars, 'ovn_local_ip') | list }}"
 
 ovn_sb_remotes_controller: "{{ ovn_cluster_ips
