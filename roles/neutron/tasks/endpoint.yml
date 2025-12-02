@@ -1,10 +1,5 @@
 ---
-# ===========================================
-# Neutron Keystone Registration (network API)
-# ===========================================
-
-# === 0. Pastikan user neutron ada ===
-- name: Check Neutron user
+- name: Cek Neutron user
   ansible.builtin.shell: |
     source /root/admin-openrc
     openstack user show neutron
@@ -14,7 +9,7 @@
   args:
     executable: /bin/bash
 
-- name: Create Neutron user
+- name: Buat Neutron user (Jika tidak ada)
   ansible.builtin.shell: |
     source /root/admin-openrc
     openstack user create --domain Default --password password neutron
@@ -22,8 +17,7 @@
   args:
     executable: /bin/bash
 
-# === 1. Pastikan role admin di project service ===
-- name: Check Neutron user role on service project
+- name: Cek role Neutron user di service project
   ansible.builtin.shell: |
     source /root/admin-openrc
     openstack role assignment list --user neutron --project service -f value -c Role
@@ -33,7 +27,7 @@
   args:
     executable: /bin/bash
 
-- name: Assign admin role to Neutron user
+- name: Berikan role admin ke Neutron user
   ansible.builtin.shell: |
     source /root/admin-openrc
     openstack role add --project service --user neutron admin
@@ -41,8 +35,7 @@
   args:
     executable: /bin/bash
 
-# === 2. Pastikan service network (neutron) ada ===
-- name: Check Neutron service
+- name: Cek Neutron service
   ansible.builtin.shell: |
     source /root/admin-openrc
     openstack service show network
@@ -52,7 +45,7 @@
   args:
     executable: /bin/bash
 
-- name: Create Neutron service
+- name: Buat Neutron service (Jika tidak ada)
   ansible.builtin.shell: |
     source /root/admin-openrc
     openstack service create --name neutron --description "OpenStack Networking" network
@@ -60,8 +53,7 @@
   args:
     executable: /bin/bash
 
-# === 3. Endpoint Neutron (VIP HA) ===
-- name: Check Neutron endpoints
+- name: Cek endpoint Neutron
   ansible.builtin.shell: |
     source /root/admin-openrc
     openstack endpoint list --service network -f value -c Interface
@@ -71,8 +63,7 @@
   args:
     executable: /bin/bash
 
-# PUBLIC
-- name: Create Neutron public endpoint
+- name: Buat Neutron public endpoint (Jika tidak ada)
   ansible.builtin.shell: |
     source /root/admin-openrc
     openstack endpoint create --region {{ keystone_region }} \
@@ -81,8 +72,7 @@
   args:
     executable: /bin/bash
 
-# INTERNAL
-- name: Create Neutron internal endpoint
+- name: Buat Neutron internal endpoint (Jika tidak ada)
   ansible.builtin.shell: |
     source /root/admin-openrc
     openstack endpoint create --region {{ keystone_region }} \
@@ -91,8 +81,7 @@
   args:
     executable: /bin/bash
 
-# ADMIN
-- name: Create Neutron admin endpoint
+- name: Buat Neutron admin endpoint (Jika tidak ada)
   ansible.builtin.shell: |
     source /root/admin-openrc
     openstack endpoint create --region {{ keystone_region }} \

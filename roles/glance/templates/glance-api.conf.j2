@@ -3,7 +3,7 @@
 bind_host = {{ glance_bind_host | default(ansible_host) }}
 bind_port = {{ glance_bind_port | default(9292) }}
 
-# (Opsional) Logging dasar
+# Logging dasar (Opsional)
 log_dir = /var/log/glance
 
 {% set glance_db = (openstack_databases | selectattr('name', 'equalto', 'glance') | list).0 %}
@@ -25,7 +25,7 @@ project_name = service
 username = glance
 password = {{ glance_keystone_password }}
 
-# Keamanan & keandalan
+# Keamanan
 delay_auth_decision = False
 service_token_roles_required = True
 
@@ -40,5 +40,5 @@ rbd_store_pool = {{ glance_rbd_pool }}
 rbd_store_user = {{ glance_rbd_user }}
 rbd_store_ceph_conf = {{ glance_rbd_ceph_conf }}
 
-# Optional tapi berguna untuk debug
+# Debug (Opsional)
 show_image_direct_url = True

@@ -1,7 +1,5 @@
 ---
-# Process allowed-address-pairs for a single port (idempotent)
-
-- name: Get existing allowed-address-pairs for port
+- name: Cek allowed-address-pairs untuk port yang sudah ada
   shell: |
     source /home/{{ baremetal_user }}/admin-openrc
     openstack port show {{ port_id }} -f json
@@ -11,11 +9,11 @@
   args:
     executable: /bin/bash
 
-- name: Extract allowed-address-pairs
+- name: Ekstrak allowed-address-pairs
   set_fact:
     current_pairs: "{{ (port_info.stdout | from_json)['allowed_address_pairs'] }}"
 
-- name: Add allowed-address-pairs only if missing
+- name: Tambah allowed-address-pairs (Jika tidak ada)
   shell: |
     source /home/{{ baremetal_user }}/admin-openrc
     openstack port set \

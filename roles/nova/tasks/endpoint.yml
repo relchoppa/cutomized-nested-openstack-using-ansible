@@ -1,10 +1,5 @@
 ---
-# ======================================
-# Nova Keystone Registration (idempotent)
-# ======================================
-
-# === 0. Ensure Nova user exists ===
-- name: Check if Nova user exists
+- name: Cek Nova user ada
   shell: |
     source /root/admin-openrc
     openstack user show nova
@@ -14,7 +9,7 @@
   args:
     executable: /bin/bash
 
-- name: Create Nova user
+- name: Buat Nova user (Jika tidak ada)
   shell: |
     source /root/admin-openrc
     openstack user create --domain Default --password "{{ nova_keystone_password }}" nova
@@ -22,8 +17,7 @@
   args:
     executable: /bin/bash
 
-# === 1. Ensure Nova user has proper role ===
-- name: Check if Nova user has admin role on service project
+- name: Cek role Nova user di service project
   shell: |
     source /root/admin-openrc
     openstack role assignment list --user nova --project service -f value -c Role
@@ -33,7 +27,7 @@
   args:
     executable: /bin/bash
 
-- name: Assign admin role to Nova user
+- name: Berikan role admin ke Nova user
   shell: |
     source /root/admin-openrc
     openstack role add --project service --user nova admin
@@ -41,9 +35,7 @@
   args:
     executable: /bin/bash
 
-
-# === 2. Ensure Nova service exists ===
-- name: Check Nova service
+- name: Cek Nova service
   shell: |
     source /root/admin-openrc
     openstack service show compute
@@ -53,7 +45,7 @@
   args:
     executable: /bin/bash
 
-- name: Create Nova service
+- name: Buat Nova service (Jika tidak ada)
   shell: |
     source /root/admin-openrc
     openstack service create --name nova --description "OpenStack Compute" compute
@@ -61,9 +53,7 @@
   args:
     executable: /bin/bash
 
-
-# === 3. Ensure Nova endpoints exist ===
-- name: Check Nova endpoints
+- name: Cek Nova endpoints
   shell: |
     source /root/admin-openrc
     openstack endpoint list --service compute -f value -c Interface
@@ -73,8 +63,7 @@
   args:
     executable: /bin/bash
 
-# PUBLIC
-- name: Create Nova public endpoint
+- name: Buat Nova public endpoint (Jika tidak ada)
   shell: |
     source /root/admin-openrc
     openstack endpoint create --region {{ keystone_region }} compute public http://{{ vip_address }}:8774/v2.1
@@ -82,8 +71,7 @@
   args:
     executable: /bin/bash
 
-# INTERNAL
-- name: Create Nova internal endpoint
+- name: Buat Nova internal endpoint (Jika tidak ada)
   shell: |
     source /root/admin-openrc
     openstack endpoint create --region {{ keystone_region }} compute internal http://{{ vip_address }}:8774/v2.1
@@ -91,12 +79,10 @@
   args:
     executable: /bin/bash
 
-# ADMIN
-- name: Create Nova admin endpoint
+- name: Buat Nova admin endpoint (Jika tidak ada)
   shell: |
     source /root/admin-openrc
     openstack endpoint create --region {{ keystone_region }} compute admin http://{{ vip_address }}:8774/v2.1
   when: "'admin' not in nova_endpoints.stdout"
   args:
     executable: /bin/bash
-

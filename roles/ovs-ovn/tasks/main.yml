@@ -1,6 +1,5 @@
 ---
-# ====== Installasi Paket ======
-- name: Install base OVS
+- name: Install paket OVS
   apt:
     name: openvswitch-switch
     state: present
@@ -12,13 +11,12 @@
     state: present
   when: ovn_install_host | default(true) | bool
 
-- name: Install ovn-central (unit & scripts)
+- name: Install ovn-central
   apt:
     name: ovn-central
     state: present
   when: ovn_install_central | default(true) | bool
 
-## ====== Deploy /etc/default/ovn-host ======
 #- name: Deploy /etc/default/ovn-host
 #  template:
 #    src: ovn-host.defaults.j2
@@ -28,10 +26,9 @@
 #    mode: '0644'
 #  when:
 #    - ovn_install_host | default(true) | bool
-#  notify: Restart OVN controller
+#  notify: Restart ovn-controller
 
-# ====== Deploy /etc/default/ovn-central ======
-- name: Deploy /etc/default/ovn-central (controller only)
+- name: Deploy /etc/default/ovn-central (Hanya Controller)
   template:
     src: ovn-central.defaults.j2
     dest: /etc/default/ovn-central
@@ -43,8 +40,7 @@
     - configure_ovn_central | bool
   notify: Reload systemd
 
-# ====== Memastikan systemd membaca /etc/default/ovn-central ======
-- name: Buat direktori drop-in untuk unit OVN DB
+- name: Buat direktori drop-in untuk unit OVN DB agar systemd membaca
   file:
     path: "/etc/systemd/system/{{ item }}.d"
     state: directory
@@ -69,8 +65,7 @@
   systemd:
     daemon_reload: true
 
-# ====== OVN host configuration ======
-- name: Set encapsulation geneve + IP lokal (compute only)
+- name: Set encapsulation geneve + IP internal (Hanya Compute)
   command: >
     ovs-vsctl set open . external-ids:ovn-encap-type=geneve external-ids:ovn-encap-ip="{{ ovn_local_ip }}"
   changed_when: false
@@ -78,12 +73,11 @@
     - inventory_hostname in groups['compute']
     - ovn_install_host | default(true) | bool
 
-# ====== Setup network bridge ======
-- name: Gather fresh facts
+- name: Setup network bridge
   setup:
     gather_subset: [network]
 
-- name: Fail if external iface not found
+- name: Gagal jika external iface tidak ditemukan
   assert:
     that: external_iface in ansible_facts['interfaces']
     fail_msg: "Interface {{ external_iface }} tidak ditemukan di host ini."
@@ -106,17 +100,17 @@
     mode: "0644"
   notify: Apply netplan
 
-- name: Ensure bridge exists
+- name: Memastikan bridge ada
   command: "ovs-vsctl br-exists {{ external_bridge }}"
   register: br_exists
   failed_when: br_exists.rc not in [0,2]
   changed_when: false
 
-- name: Create bridge if not exists
+- name: Buat bridge (Jika tidak ada)
   command: "ovs-vsctl add-br {{ external_bridge }}"
   when: br_exists.rc == 2
 
-- name: Ensure port {{ external_iface }} is on bridge
+- name: Memastikan port {{ external_iface }} ada di bridge
   shell: |
     set -e
     if ! ovs-vsctl list-ports {{ external_bridge }} | grep -w {{ external_iface }} >/dev/null 2>&1; then
@@ -137,7 +131,6 @@
   register: set_mac_result
   changed_when: set_mac_result.stdout | default('') | trim == 'changed'
 
-# ====== Start OVS/OVN host services ======
 - name: Enable & start OVS
   systemd:
     name: openvswitch-switch
@@ -151,7 +144,6 @@
     enabled: true
   when: ovn_install_host | default(true) | bool
 
-# ====== Set external_ids OVS untuk controller (chassis registration) ======
 - name: Set external_ids pada controller agar muncul sebagai OVN chassis
   command: >
     ovs-vsctl set open . 
@@ -166,7 +158,6 @@
     - ovn_install_host | default(true) | bool
   changed_when: false
 
-# ====== Bootstrap/Join OVN DB cluster (RAFT) ======
 - name: Pastikan direktori state/log OVN ada
   file:
     path: "{{ item }}"
@@ -179,7 +170,7 @@
     - /var/log/ovn
     - /var/run/ovn
 
-- name: Validasi variabel cluster OVN
+- name: Validasi variabel Cluster OVN
   assert:
     that:
       - ovn_cluster_ips is defined
@@ -188,14 +179,12 @@
     fail_msg: "ovn_cluster_ips atau remotes tidak didefinisikan dengan benar"
   when: configure_ovn_central | default(false) | bool
 
-# ====== Bootstrap cluster ======
-- name: Bootstrap/join OVN RAFT cluster
+- name: Bootstrap/join OVN RAFT Cluster
   import_tasks: bootstrap.yml
   when:
     - inventory_hostname in groups['controllers']
     - configure_ovn_central | default(true) | bool
 
-# ====== Start & menunggu socket cluster ======
 - name: Start ovn-ovsdb-server services
   systemd:
     name: "{{ item }}"
@@ -228,8 +217,7 @@
     - inventory_hostname in groups['controllers']
     - ovn_is_gateway | bool
 
-# ====== Cek status cluster ======
-- name: OVN cluster status
+- name: OVN Cluster status
   shell: |
     echo "=== NB ==="
     ovn-appctl -t /var/run/ovn/ovnnb_db.ctl cluster/status OVN_Northbound || true

@@ -1,6 +1,4 @@
 ---
-# ====== Bootstrap/join OVN cluster (Galera-like RAFT) ======
-
 - name: Tentukan peran node (leader/follower) dan apakah force rebootstrap
   ansible.builtin.set_fact:
     ovn_is_leader: "{{ ovn_role | default('follower') == 'leader' }}"
@@ -25,8 +23,7 @@
     - /var/lib/ovn/ovnsb_db.db
   when: ovn_force_rebootstrap_bool
 
-# ====== Bootstrap Cluster (Leader) ======
-- name: Buat cluster Northbound (leader)
+- name: Buat cluster Northbound (Leader)
   command: >
     ovsdb-tool create-cluster
     /var/lib/ovn/ovnnb_db.db
@@ -34,7 +31,7 @@
     tcp:{{ ovn_local_ip }}:{{ ovn_nb_cluster_port }}
   when: ovn_role == "leader" and ovn_force_rebootstrap | bool
 
-- name: Buat cluster Southbound (leader)
+- name: Buat cluster Southbound (Leader)
   command: >
     ovsdb-tool create-cluster
     /var/lib/ovn/ovnsb_db.db
@@ -42,8 +39,7 @@
     tcp:{{ ovn_local_ip }}:{{ ovn_sb_cluster_port }}
   when: ovn_role == "leader" and ovn_force_rebootstrap | bool
 
-# ====== Join Cluster (Follower) ======
-- name: Join Northbound (followers)
+- name: Join Northbound (Followers)
   command: >
     ovsdb-tool join-cluster
     /var/lib/ovn/ovnnb_db.db
@@ -52,7 +48,7 @@
     tcp:{{ hostvars[groups['controllers'][0]].ovn_local_ip }}:{{ ovn_nb_cluster_port }}
   when: ovn_role != "leader" and ovn_force_rebootstrap | bool
 
-- name: Join Southbound (followers)
+- name: Join Southbound (Followers)
   command: >
     ovsdb-tool join-cluster
     /var/lib/ovn/ovnsb_db.db

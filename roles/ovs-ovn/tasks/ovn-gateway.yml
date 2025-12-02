@@ -1,16 +1,12 @@
 ---
-# Enable OVN gateway on controller nodes
-
-# 1. Mark as gateway chassis
-- name: Mark chassis as OVN Gateway
+- name: Tandai chassis sebagai OVN Gateway
   command: >
     ovs-vsctl set open . external-ids:ovn-cms-options="enable-chassis-as-gw"
   when:
     - inventory_hostname in groups['controllers']
     - ovn_is_gateway | default(false) | bool
 
-# 2. Set bridge-mappings (required for gateway functionality)
-- name: Set bridge mappings on controller chassis
+- name: Set bridge mappings di chassis Controller
   command: >
     ovs-vsctl set open . external-ids:ovn-bridge-mappings="{{ ovn_physnet }}:{{ external_bridge }}"
   when:

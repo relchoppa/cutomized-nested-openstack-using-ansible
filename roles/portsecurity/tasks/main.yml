@@ -1,11 +1,9 @@
 ---
-# 0) Reset list port (idempotent)
-- name: Init controller_ports fact
+- name: Reset list port
   set_fact:
     controller_ports: []
 
-# 1) Ambil semua server di project Training (JSON biar gampang di-parse)
-- name: Get servers in Training project
+- name: Ambil semua server di project Training (JSON biar gampang di-parse)
   shell: |
     source /home/{{ baremetal_user }}/admin-openrc
     openstack server list --project "{{ training_project_name }}" -f json
@@ -19,8 +17,7 @@
   set_fact:
     training_servers_parsed: "{{ training_servers.stdout | from_json }}"
 
-# 2) Bangun mapping nama -> ID untuk controller instances
-- name: Build controller server ID map
+- name: Bangun mapping nama -> ID untuk controller instances
   set_fact:
     controller_server_ids: >-
       {{
@@ -42,14 +39,12 @@
       | list
       | length) > 0
 
-# 3) Debug (optional): lihat map nama -> ID
-- name: Debug controller server IDs
+- name: Debug ID server Controller
   debug:
     var: controller_server_ids
   when: controller_server_ids is defined
 
-# 4) Ambil port ID per controller (pakai SERVER ID, bukan nama)
-- name: Get ports for each controller instance
+- name: Ambil port ID per controller
   shell: |
     source /home/{{ baremetal_user }}/admin-openrc
     openstack port list --server {{ item.value }} -f value -c ID
@@ -60,8 +55,7 @@
   args:
     executable: /bin/bash
 
-# 5) Gabungkan semua port ID ke satu list
-- name: Build list of controller ports
+- name: Gabungkan semua port ID ke satu list
   set_fact:
     controller_ports: "{{ controller_ports + item.stdout_lines }}"
   loop: "{{ controller_ports_raw.results }}"
@@ -71,8 +65,7 @@
   debug:
     var: controller_ports
 
-# 6) Tambah allowed-address-pairs (IDEMPOTENT)
-- name: Process each controller port
+- name: Tambah allowed-address-pairs
   include_tasks: port_process.yml
   loop: "{{ controller_ports }}"
   loop_control:

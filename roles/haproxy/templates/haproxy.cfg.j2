@@ -21,30 +21,6 @@ listen stats
     stats refresh 5s
     stats auth admin:admin
 
-#listen ceph_dashboard
-#    bind 172.31.80.100:8443
-#    bind 172.31.249.100:8443
-#    mode tcp
-#    option tcplog
-#    option tcp-check
-#    balance source
-#    default-server inter 2s fall 3 rise 2
-#{% for host in groups['controllers'] %}
-#    server {{ host }} {{ hostvars[host].ansible_host }}:8443 check inter 2s fall 3 rise 2
-#{% endfor %}
-
-#listen ceph_prometheus
-#    bind 172.31.80.100:9283
-#    bind 172.31.249.100:9283
-#    mode tcp
-#    option tcplog
-#    option tcp-check
-#    balance source
-#    default-server inter 2s fall 3 rise 2
-#{% for host in groups['controllers'] %}
-#    server {{ host }} {{ hostvars[host].ansible_host }}:9283 check inter 2s fall 3 rise 2
-#{% endfor %}
-
 listen horizon
     bind 172.31.249.100:80
     mode http

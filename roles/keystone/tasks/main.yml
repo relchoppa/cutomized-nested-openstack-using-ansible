@@ -1,6 +1,5 @@
 ---
-# === 1. Instalasi Keystone dan dependensinya ===
-- name: Instal paket Keystone, Apache, dan dependensi
+- name: Instal paket Keystone dan Apache
   ansible.builtin.package:
     name:
       - keystone
@@ -10,7 +9,6 @@
     state: present
   tags: keystone
 
-# === 2. Bersihkan konfigurasi Apache lama ===
 - name: Hapus file konfigurasi Apache lama agar tidak konflik
   ansible.builtin.file:
     path: "{{ item }}"
@@ -27,8 +25,7 @@
   ignore_errors: true
   notify: Restart Apache
 
-# === 3. Pastikan Apache listen per-node, untuk backend HAProxy ===
-- name: Konfigurasi Apache agar listen pada IP node ini
+- name: Konfigurasi Apache agar listen pada IP internal node
   ansible.builtin.template:
     src: ports.conf.j2
     dest: /etc/apache2/ports.conf
@@ -37,8 +34,7 @@
     mode: '0644'
   notify: Restart Apache
 
-# === 4. Deploy konfigurasi utama Keystone ===
-- name: Deploy berkas /etc/keystone/keystone.conf
+- name: Deploy /etc/keystone/keystone.conf
   ansible.builtin.template:
     src: keystone.conf.j2
     dest: /etc/keystone/keystone.conf
@@ -47,14 +43,14 @@
     mode: '0640'
   notify: Restart Apache
 
-- name: Pastikan Apache TIDAK listen port 80
+- name: Memastikan Apache tidak listen port 80
   ansible.builtin.replace:
     path: /etc/apache2/ports.conf
     regexp: '^Listen 80'
     replace: '#Listen 80'
   notify: Restart Apache
 
-- name: Bersihkan seluruh file konfigurasi VirtualHost Keystone lama
+- name: Bersihkan seluruh file konfigurasi VHost Keystone lama
   ansible.builtin.find:
     paths:
       - /etc/apache2/sites-available/
@@ -70,8 +66,7 @@
   ignore_errors: true
   notify: Restart Apache
 
-# === 5. Deploy konfigurasi Apache VirtualHost untuk Keystone ===
-- name: Deploy file VirtualHost Keystone (wsgi-keystone.conf)
+- name: Deploy file VHost Keystone (wsgi-keystone.conf)
   ansible.builtin.template:
     src: wsgi-keystone.conf.j2
     dest: /etc/apache2/sites-available/wsgi-keystone.conf
@@ -87,25 +82,22 @@
   ignore_errors: true
   notify: Restart Apache
 
-- name: Aktifkan VirtualHost Keystone secara konsisten di semua node
+- name: Aktifkan VHost Keystone secara konsisten di semua node
   ansible.builtin.command: a2ensite wsgi-keystone
   register: keystone_vhost_enable
   changed_when: true
   notify: Restart Apache
 
-# === 6. Nonaktifkan default Apache site ===
-- name: Nonaktifkan situs default Apache
+- name: Nonaktifkan site default Apache
   ansible.builtin.file:
     path: /etc/apache2/sites-enabled/000-default.conf
     state: absent
   notify: Restart Apache
 
-# === 7. Keystone bootstrap hanya di node pertama ===
-- name: Jalankan bootstrap Keystone di node controller-01 saja
+- name: Jalankan bootstrap Keystone (Hanya di Controller-01)
   ansible.builtin.include_tasks: bootstrap.yml
   when: inventory_hostname == groups['controllers'][0]
 
-# === 8. Arsipkan fernet keys dan credential keys di leader ===
 - name: Arsipkan fernet keys dari leader
   ansible.builtin.archive:
     path: /etc/keystone/fernet-keys
@@ -118,7 +110,6 @@
     dest: /root/credential-keys.tgz
   when: inventory_hostname == groups['controllers'][0]
 
-# === 9. Ambil arsip keys dari leader ke Ansible ===
 - name: Ambil fernet keys dari leader
   ansible.builtin.slurp:
     src: /root/fernet-keys.tgz
@@ -133,8 +124,7 @@
   delegate_to: "{{ groups['controllers'][0] }}"
   run_once: true
 
-# === 10. Distribusikan keys ke semua node ===
-- name: Salin fernet keys ke node ini
+- name: Kirim fernet keys ke node lain
   ansible.builtin.copy:
     content: "{{ fernet_archive_b64.content | b64decode }}"
     dest: /root/fernet-keys.tgz
@@ -146,7 +136,6 @@
     dest: /root/credential-keys.tgz
     mode: '0600'
 
-# === 11. Ekstrak keys ===
 - name: Ekstrak fernet keys
   ansible.builtin.unarchive:
     src: /root/fernet-keys.tgz
@@ -167,7 +156,6 @@
     mode: '0700'
   notify: Restart Apache
 
-# === 12. Deploy admin-openrc ===
 - name: Deploy admin-openrc untuk root
   ansible.builtin.template:
     src: admin-openrc.j2

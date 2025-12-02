@@ -1,11 +1,11 @@
 ---
-- name: Install MySQL Python dependency
+- name: Install MySQL Python
   ansible.builtin.package:
     name: python3-pymysql
     state: present
 
 - block:
-    - name: Create OpenStack databases
+    - name: Buat database OpenStack
       community.mysql.mysql_db:
         name: "{{ item.name }}"
         state: present
@@ -17,7 +17,7 @@
       loop: "{{ openstack_databases }}"
       become: true
 
-    - name: Create OpenStack users and grant privileges
+    - name: Buat OpenStack users dan grant privileges
       community.mysql.mysql_user:
         name: "{{ db.user }}"
         password: "{{ db.password }}"
@@ -40,7 +40,7 @@
 
   when: inventory_hostname == groups['controllers'][0]
 
-- name: Show created databases
+- name: Tampilkan database yang dibuat
   ansible.builtin.shell: "mysql -S /run/mysqld/mysqld.sock -e 'SHOW DATABASES;'"
   register: dbs
   changed_when: false

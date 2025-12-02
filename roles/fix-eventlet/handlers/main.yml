@@ -1,6 +1,5 @@
-# roles/fix-eventlet/handlers/main.yml
 ---
-- name: restart nova controller services
+- name: restart layanan nova controller
   service:
     name: "{{ item }}"
     state: restarted

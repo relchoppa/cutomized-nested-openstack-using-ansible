@@ -1,6 +1,5 @@
 ---
-# === 1. Install paket Neutron controller ===
-- name: Install Neutron controller packages
+- name: Install paket Neutron untuk Controller
   ansible.builtin.apt:
     name:
       - neutron-server
@@ -9,8 +8,7 @@
     state: present
     update_cache: yes
 
-# === 2. Pastikan direktori config ada ===
-- name: Ensure /etc/neutron exists
+- name: Memastikan /etc/neutron ada
   ansible.builtin.file:
     path: /etc/neutron
     state: directory
@@ -18,7 +16,7 @@
     group: neutron
     mode: "0750"
 
-- name: Ensure /etc/neutron/plugins/ml2 exists
+- name: Memastikan /etc/neutron/plugins/ml2 ada
   ansible.builtin.file:
     path: /etc/neutron/plugins/ml2
     state: directory
@@ -26,17 +24,15 @@
     group: neutron
     mode: "0750"
 
-# === 3. Deploy neutron.conf (controller) ===
-- name: Deploy neutron.conf (controller)
+- name: Deploy neutron.conf (Controller)
   ansible.builtin.template:
     src: neutron-controller.conf.j2
     dest: /etc/neutron/neutron.conf
     owner: root
     group: neutron
     mode: "0640"
-  notify: restart neutron-server
+  notify: Restart neutron-server
 
-# === 4. Deploy ml2_conf.ini ===
 - name: Deploy ml2_conf.ini
   ansible.builtin.template:
     src: ml2_conf.ini.j2
@@ -44,17 +40,15 @@
     owner: root
     group: neutron
     mode: "0640"
-  notify: restart neutron-server
+  notify: Restart neutron-server
 
-# === 5. Symlink /etc/neutron/plugin.ini ke ml2_conf.ini (beberapa service cari ini) ===
 - name: Symlink /etc/neutron/plugin.ini
   ansible.builtin.file:
     src: /etc/neutron/plugins/ml2/ml2_conf.ini
     dest: /etc/neutron/plugin.ini
     state: link
 
-# === 6. Pastikan lock_path ada ===
-- name: Ensure Neutron lock path exists
+- name: Memastikan Neutron lock path ada
   ansible.builtin.file:
     path: /var/lib/neutron/lock
     state: directory
@@ -62,17 +56,14 @@
     group: neutron
     mode: "0750"
 
-# === 7. DB sync Neutron hanya di controller pertama ===
-- name: Include Neutron DB sync (only first controller)
+- name: Neutron DB sync (Hanya di Controller-01)
   ansible.builtin.import_tasks: db-sync.yml
   when: inventory_hostname == groups['controllers'][0]
 
-# === 8. Registrasi service & endpoint Keystone (only first controller) ===
-- name: Include Neutron Keystone endpoint tasks
+- name: Buat endpoint Neutron (Hanya di Controller-01)
   ansible.builtin.import_tasks: endpoint.yml
   when: inventory_hostname == groups['controllers'][0]
 
-# === 9. Enable & start neutron-server di semua controller ===
 - name: Enable & start neutron-server
   ansible.builtin.service:
     name: neutron-server

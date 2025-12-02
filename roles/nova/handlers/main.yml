@@ -1,5 +1,5 @@
 ---
-- name: restart nova controller services
+- name: Restart nova controller services
   service:
     name: "{{ item }}"
     state: restarted
@@ -10,7 +10,7 @@
     - nova-conductor
     - nova-novncproxy
 
-- name: restart nova compute service
+- name: Restart nova compute service
   service:
     name: nova-compute
     state: restarted

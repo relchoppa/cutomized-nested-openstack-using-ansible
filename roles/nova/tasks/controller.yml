@@ -1,6 +1,5 @@
 ---
-# === Install Nova Controller Services ===
-- name: Install nova controller packages
+- name: Install paket Nova untuk Controller
   apt:
     name:
       - nova-api
@@ -10,8 +9,7 @@
     state: present
     update_cache: yes
 
-# Pastikan direktori nova ada
-- name: Ensure /etc/nova exists
+- name: Memastikan /etc/nova ada
   file:
     path: /etc/nova
     state: directory
@@ -19,17 +17,15 @@
     group: nova
     mode: 0755
 
-# Deploy konfigurasi controller
-- name: Deploy nova controller config
+- name: Deploy konfigurasi nova-controller
   template:
     src: nova-controller.conf.j2
     dest: /etc/nova/nova.conf
     owner: nova
     group: nova
     mode: 0640
-  notify: restart nova controller services
+  notify: Restart nova controller services
 
-# DB Sync hanya di controller-01
-- name: Include DB sync
+- name: Nova DB sync
   import_tasks: db-sync.yml
   when: inventory_hostname == groups['controllers'][0]

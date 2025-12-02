@@ -1,6 +1,4 @@
 ---
-# Placement Controller Setup
-
 - name: Install paket Placement API
   ansible.builtin.apt:
     name:
@@ -47,8 +45,7 @@
   notify: Restart apache2
   become: yes
 
-# DB sync cukup sekali di controller pertama
-- name: Placement DB sync
+- name: Placement DB sync (Hanya sekali di Controller-01)
   ansible.builtin.command:
     cmd: placement-manage db sync
   become: yes

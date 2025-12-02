@@ -1,2 +1,4 @@
+# Mendefinisikan Ansible Collections yang harus di-install di community.mysql
+
 collections:
   - name: community.mysql

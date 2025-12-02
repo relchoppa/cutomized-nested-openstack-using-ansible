@@ -1,6 +1,5 @@
 ---
-# === 1. Install paket Neutron untuk compute ===
-- name: Install Neutron compute packages
+- name: Install paket Neutron untuk Compute
   ansible.builtin.apt:
     name:
       - neutron-ovn-metadata-agent
@@ -8,8 +7,7 @@
     state: present
     update_cache: yes
 
-# === 2. Pastikan /etc/neutron ada ===
-- name: Ensure /etc/neutron exists (compute)
+- name: Memastikan /etc/neutron ada (Compute)
   ansible.builtin.file:
     path: /etc/neutron
     state: directory
@@ -17,17 +15,15 @@
     group: neutron
     mode: "0750"
 
-# === 3. Deploy neutron.conf minimal (compute) ===
-- name: Deploy neutron.conf (compute)
+- name: Deploy neutron.conf (Compute)
   ansible.builtin.template:
     src: neutron-compute.conf.j2
     dest: /etc/neutron/neutron.conf
     owner: root
     group: neutron
     mode: "0640"
-  notify: restart neutron-ovn-metadata-agent
+  notify: Restart neutron-ovn-metadata-agent
 
-# === 4. Deploy neutron_ovn_metadata_agent.ini ===
 - name: Deploy neutron_ovn_metadata_agent.ini
   ansible.builtin.template:
     src: neutron_ovn_metadata_agent.ini.j2
@@ -35,10 +31,9 @@
     owner: root
     group: neutron
     mode: "0640"
-  notify: restart neutron-ovn-metadata-agent
+  notify: Restart neutron-ovn-metadata-agent
 
-# === 5. Pastikan lock_path ada ===
-- name: Ensure Neutron lock path exists (compute)
+- name: Memastikan Neutron lock path ada (Compute)
   ansible.builtin.file:
     path: /var/lib/neutron/lock
     state: directory
@@ -46,7 +41,6 @@
     group: neutron
     mode: "0750"
 
-# === 6. Enable & start metadata agent ===
 - name: Enable & start neutron-ovn-metadata-agent
   ansible.builtin.service:
     name: neutron-ovn-metadata-agent

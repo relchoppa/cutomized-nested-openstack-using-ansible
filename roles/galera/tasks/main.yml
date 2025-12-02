@@ -7,8 +7,7 @@
     state: present
   become: yes
 
-# ====== Bersihkan duplikat lama (jika paket bawa 60-galera.cnf bawaan) ======
-- name: Remove legacy conflicting directives (if present)
+- name: Bersihkan file duplikat lama (jika ada)
   ansible.builtin.replace:
     path: /etc/mysql/mariadb.conf.d/60-galera.cnf
     regexp: '^(wsrep_.*|binlog_format=.*|default_storage_engine=.*|innodb_autoinc_lock_mode=.*)$'
@@ -16,8 +15,7 @@
   ignore_errors: true
   become: yes
 
-# ====== Deploy config Galera utama ======
-- name: Deploy Galera base config (60-galera.cnf)
+- name: Deploy config Galera utama (60-galera.cnf)
   ansible.builtin.template:
     src: galera.cnf.j2
     dest: /etc/mysql/mariadb.conf.d/60-galera.cnf
@@ -26,10 +24,9 @@
     mode: '0644'
   notify:
     - Restart MariaDB
-    - Wait for MariaDB
+    - Tunggu MariaDB
   become: yes
 
-# ====== Deploy tuning ======
 - name: Deploy tuning (99-galera-tuning.cnf)
   ansible.builtin.template:
     src: 99-galera-tuning.cnf.j2
@@ -39,41 +36,36 @@
     mode: '0644'
   notify:
     - Restart MariaDB
-    - Wait for MariaDB
+    - Tunggu MariaDB
   become: yes
 
-# ====== Pastikan service enable ======
-- name: Ensure MariaDB enabled
+- name: Memastikan MariaDB enabled
   ansible.builtin.systemd:
     name: mariadb
     enabled: true
   become: yes
 
-# ✅ INI YANG HILANG SEBELUMNYA: panggil bootstrap.yml
-- name: Bootstrap / join Galera cluster (controller-01 sebagai leader)
+- name: Bootstrap atau join Galera Cluster (controller-01 sebagai leader)
   ansible.builtin.import_tasks: bootstrap.yml
 
-# Node non-leader: start normal kalau tidak sedang bootstrap
-- name: Start MariaDB normally (skip on bootstrap leader)
+- name: Start MariaDB (Cluster leader skip)
   ansible.builtin.systemd:
     name: mariadb
     state: started
   when: not (need_bootstrap | default(false) | bool and inventory_hostname == groups['controllers'][0])
   become: yes
 
-- name: Wait 3306
+- name: Tunggu 3306
   ansible.builtin.wait_for:
     host: 127.0.0.1
     port: 3306
     timeout: 90
 
-# Provision DB OpenStack hanya dari controller pertama
-- name: Provision all OpenStack databases and users
+- name: Setup DB dan User OpenStack
   ansible.builtin.include_tasks: openstack-db.yml
   when: inventory_hostname == groups['controllers'][0]
 
-# ====== Verifikasi Galera ======
-- name: Show wsrep status
+- name: Tampilkan status Cluster
   ansible.builtin.shell: |
     mysql -uroot -p'{{ mysql_root_password }}' -Nse "
       SHOW VARIABLES LIKE 'wsrep_provider';
@@ -85,6 +77,7 @@
   register: wsrep_status
   changed_when: false
 
-- name: Debug wsrep
+- name: Debug cluster
   ansible.builtin.debug:
     var: wsrep_status.stdout_lines
+

@@ -1,28 +1,22 @@
---- 
-# ============================
+---
 # Glance DB Sync
-# ============================
 
-- name: Run glance-manage db_sync
+- name: Jalankan glance-manage db_sync
   ansible.builtin.command: >
     su -s /bin/sh -c "glance-manage db_sync" glance
   become: yes
   args:
     creates: /var/lib/glance/.db_synced
 
-- name: Mark db synced
+- name: Tandai db synced
   ansible.builtin.file:
     path: /var/lib/glance/.db_synced
     state: touch
   become: yes
 
+# Bootstrap Keystone untuk Glance
 
-# ============================
-# Keystone Bootstrap for Glance
-# ============================
-
-# Ensure service project exists
-- name: Check service project
+- name: Memastikan service project ada
   ansible.builtin.shell: >
     . /root/admin-openrc &&
     openstack project show service
@@ -30,7 +24,7 @@
   failed_when: false
   changed_when: false
 
-- name: Create service project
+- name: Buat service project (Jika tidak ada)
   ansible.builtin.shell: >
     . /root/admin-openrc &&
     openstack project create --domain Default --description "Service Project" service
@@ -38,9 +32,7 @@
     executable: /bin/bash
   when: service_project_check.rc != 0
 
-
-# Ensure glance user exists
-- name: Check glance user
+- name: Memastikan Glance user ada
   ansible.builtin.shell: >
     . /root/admin-openrc &&
     openstack user show glance
@@ -48,7 +40,7 @@
   failed_when: false
   changed_when: false
 
-- name: Create glance user
+- name: Buat Glance user (Jika tidak ada)
   ansible.builtin.shell: >
     . /root/admin-openrc &&
     openstack user create --domain Default --password {{ glance_keystone_password }} glance
@@ -56,21 +48,16 @@
     executable: /bin/bash
   when: glance_user_check.rc != 0
 
-
-# Assign admin role to glance
-- name: Assign admin role to glance
+- name: Berikan role admin ke Glance
   ansible.builtin.shell: >
     . /root/admin-openrc &&
     openstack role add --project service --user glance admin
   args:
     executable: /bin/bash
 
-
-# ============================
 # Glance Service Registration
-# ============================
 
-- name: Check glance service
+- name: Cek glance service
   ansible.builtin.shell: >
     . /root/admin-openrc &&
     openstack service show image
@@ -78,7 +65,7 @@
   failed_when: false
   changed_when: false
 
-- name: Create glance service
+- name: Buat Glance service
   ansible.builtin.shell: >
     . /root/admin-openrc &&
     openstack service create --name glance --description "OpenStack Image Service" image
@@ -86,11 +73,9 @@
     executable: /bin/bash
   when: glance_service_check.rc != 0
 
-# ============================
-# Glance Endpoints (Idempotent)
-# ============================
+# Glance Endpoints
 
-- name: Check existing Glance endpoints
+- name: Cek Glance endpoints yang sudah ada
   shell: |
     source /root/admin-openrc
     openstack endpoint list --service image -f value -c Interface
@@ -100,8 +85,7 @@
   args:
     executable: /bin/bash
 
-# PUBLIC
-- name: Create Glance public endpoint
+- name: Buat Glance public endpoint (Jika tidak ada)
   shell: |
     source /root/admin-openrc
     openstack endpoint create --region {{ keystone_region }} image public http://{{ glance_vip }}:9292
@@ -109,8 +93,7 @@
   args:
     executable: /bin/bash
 
-# INTERNAL
-- name: Create Glance internal endpoint
+- name: Buat Glance internal endpoint (Jika tidak ada)
   shell: |
     source /root/admin-openrc
     openstack endpoint create --region {{ keystone_region }} image internal http://{{ glance_vip }}:9292
@@ -118,8 +101,7 @@
   args:
     executable: /bin/bash
 
-# ADMIN
-- name: Create Glance admin endpoint
+- name: Buat Glance admin endpoint (Jika tidak ada)
   shell: |
     source /root/admin-openrc
     openstack endpoint create --region {{ keystone_region }} image admin http://{{ glance_vip }}:9292

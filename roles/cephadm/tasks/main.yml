@@ -1,9 +1,4 @@
 ---
-# ==========================================
-# Cephadm Role - Main Task (Final Stable)
-# ==========================================
-
-# Memastikan semua node punya dependensi dasar
 - name: Install dependensi Cephadm di semua controller
   ansible.builtin.apt:
     name:
@@ -15,7 +10,6 @@
     update_cache: yes
   become: yes
 
-# GPG key dan setup repo
 - name: Menghapus Ceph GPG key lama jika ada
   ansible.builtin.file:
     path: /usr/share/keyrings/ceph.gpg
@@ -33,8 +27,7 @@
     repo: "deb [signed-by=/usr/share/keyrings/ceph.gpg] https://download.ceph.com/debian-reef/ jammy main"
     filename: ceph
 
-# Instalasi Cephadm
-- name: Install cephadm dan ceph-common
+- name: Install Cephadm dan Ceph-common
   ansible.builtin.apt:
     name:
       - cephadm
@@ -42,23 +35,18 @@
     state: present
     update_cache: yes
 
-# Bootstrap Ceph cluster hanya di node pertama
 - name: Bootstrap Ceph cluster di node pertama
   include_tasks: bootstrap.yml
   when: inventory_hostname == groups['controllers'][0]
 
-# ==========================================
 # SSH Key Generation & Distribution
-# ==========================================
 
-# Cek apakah SSH public key sudah ada
 - name: Cek apakah SSH public key Ceph sudah ada
   ansible.builtin.stat:
     path: /etc/ceph/ceph.pub
   register: ceph_pub_stat
   when: inventory_hostname == groups['controllers'][0]
 
-# Generate keypair hanya jika file belum ada
 - name: Generate SSH key untuk Cephadm jika belum ada
   ansible.builtin.openssh_keypair:
     path: /etc/ceph/ceph
@@ -71,7 +59,6 @@
     - inventory_hostname == groups['controllers'][0]
     - ceph_pub_stat.stat.exists is not defined or not ceph_pub_stat.stat.exists
 
-# Ambil SSH public key dari bootstrap node
 - name: Ambil SSH public key Ceph dari bootstrap node
   ansible.builtin.slurp:
     src: /etc/ceph/ceph.pub
@@ -79,7 +66,6 @@
   when:
     - inventory_hostname == groups['controllers'][0]
 
-# Sebarkan public key ke semua node follower
 - name: Copy SSH public key dari bootstrap node ke semua node follower
   ansible.builtin.authorized_key:
     user: root
@@ -90,11 +76,8 @@
   when:
     - inventory_hostname == groups['controllers'][0]
 
-# ==========================================
-# Cluster Expansion (Host Add)
-# ==========================================
+# Ekspansi Cluster tambah host
 
-# Install Container Engine di Semua Node
 - name: Install container engine (podman)
   ansible.builtin.apt:
     name:
@@ -104,7 +87,6 @@
     update_cache: yes
   become: yes
 
-# Menambahkan known_hosts agar SSH cephadm mulus
 - name: Menambahkan followers pada bootstrap known_hosts
   ansible.builtin.known_hosts:
     name: "{{ hostvars[item]['ansible_host'] | default(item) }}"
@@ -112,7 +94,6 @@
   loop: "{{ groups['controllers'][1:] }}"
   when: inventory_hostname == groups['controllers'][0]
 
-# Install container engine & deps di followers
 - name: Memastikan container engine & deps pada followers
   ansible.builtin.apt:
     name:
@@ -127,7 +108,6 @@
   loop: "{{ groups['controllers'][1:] }}"
   when: inventory_hostname == groups['controllers'][0]
 
-# Verifikasi container podman terpasang di follower
 - name: Verifikasi podman pada followers
   ansible.builtin.command: bash -lc "command -v podman && podman --version"
   register: podman_check
@@ -137,14 +117,12 @@
   loop: "{{ groups['controllers'][1:] }}"
   when: inventory_hostname == groups['controllers'][0]
 
-# Cek daftar host yang sudah terdaftar di Ceph
 - name: Cek daftar host Ceph yang sudah ada
   ansible.builtin.command: cephadm shell -- ceph orch host ls --format json
   register: ceph_hosts
   changed_when: false
   when: inventory_hostname == groups['controllers'][0]
 
-# 🔹 Tambahkan node lain ke Ceph cluster (jika belum terdaftar)
 - name: Tambahkan node lain ke Ceph cluster
   ansible.builtin.command: >
     cephadm shell -- ceph orch host add {{ item }} {{ hostvars[item]['ansible_host'] }}
@@ -153,11 +131,8 @@
     - inventory_hostname == groups['controllers'][0]
     - item not in (ceph_hosts.stdout | from_json | map(attribute='hostname') | list)
 
-# ============================================================================
-#  CEPH CONFIG UNTUK GLANCE (POOL + USER + KEYRING)
-# ============================================================================
+# Ceph config untuk Glance (Pool + User + Keyring)
 
-# --- 1. Pastikan pool 'images' ada (jalan sekali di controller-01) ---
 - name: Cek daftar pool Ceph
   ansible.builtin.command: cephadm shell -- ceph osd pool ls --format json
   register: ceph_pool_list
@@ -171,9 +146,7 @@
   run_once: true
   delegate_to: "{{ groups['controllers'][0] }}"
 
-
-# --- 2. Pastikan user client.glance ada (jalan sekali di controller-01) ---
-- name: Buat / update user client.glance dengan caps RBD
+- name: Buat atau update user client.glance dengan caps RBD
   ansible.builtin.command: >
     cephadm shell -- ceph auth get-or-create client.glance
     mon 'profile rbd'
@@ -186,8 +159,6 @@
   run_once: true
   delegate_to: "{{ groups['controllers'][0] }}"
 
-
-# --- 3. Export keyring client.glance (sekali saja, di controller-01) ---
 - name: Export raw keyring client.glance dari Ceph
   ansible.builtin.command: >
     cephadm shell -- ceph auth get client.glance
@@ -196,8 +167,6 @@
   run_once: true
   delegate_to: "{{ groups['controllers'][0] }}"
 
-
-# --- 4. Tulis keyring di SEMUA controller dengan isi yang sama ---
 - name: Tulis keyring client.glance ke /etc/ceph/ceph.client.glance.keyring di semua controller
   ansible.builtin.copy:
     dest: /etc/ceph/ceph.client.glance.keyring
@@ -207,8 +176,6 @@
     mode: '0600'
   when: glance_keyring_raw.stdout is defined
 
-
-# --- 5. Set owner & permission agar bisa diakses service Glance ---
 - name: Set permission keyring untuk Glance (root-only)
   ansible.builtin.file:
     path: /etc/ceph/ceph.client.glance.keyring
@@ -216,9 +183,8 @@
     group: root
     mode: '0600'
 
-# ==========================================
 # Debugging dan status
-# ==========================================
+
 - name: Debug info SSH key status
   debug:
     msg: "SSH key sudah ada: {{ ceph_pub_stat.stat.exists | default(false) }}"

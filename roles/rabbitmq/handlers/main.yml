@@ -1,11 +1,11 @@
 ---
-- name: Restart RabbitMQ safely
+- name: Restart RabbitMQ
   ansible.builtin.systemd:
     name: rabbitmq-server
     state: restarted
   register: rabbitmq_restart
 
-- name: Wait for RabbitMQ to be ready
+- name: Tunggu RabbitMQ
   ansible.builtin.wait_for:
     port: 5672
     delay: 10

@@ -9,7 +9,7 @@
   args:
     creates: /etc/ceph/ceph.conf
 
-- name: Fix podman lock before cephadm operations
+- name: Fix podman lock sebelum konfigurasi Cephadm
   file:
     path: "{{ item }}"
     state: absent
@@ -19,7 +19,7 @@
     - /var/lib/containers/storage/overlay-containers/containers.lock
   ignore_errors: true
 
-- name: Restart podman before cephadm usage
+- name: Restart podman sebelum digunakan Cephadm
   systemd:
     name: podman
     state: restarted

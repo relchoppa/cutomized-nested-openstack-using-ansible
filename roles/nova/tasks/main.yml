@@ -1,15 +1,12 @@
 ---
-# Jalankan konfigurasi controller Nova di semua controller
-- name: Load nova controller tasks
+- name: Jalankan konfigurasi Nova di node Controller
   import_tasks: controller.yml
   when: inventory_hostname in groups['controllers']
 
-# Registrasi Nova service + endpoints di Keystone (hanya controller-01)
-- name: Load nova endpoint tasks
+- name: Registrasi Nova service dan endpoint (Hanya di Controller-01)
   import_tasks: endpoint.yml
   when: inventory_hostname == groups['controllers'][0]
 
-# Jalankan konfigurasi nova-compute di host compute
-- name: Load nova compute tasks
+- name: Jalankan konfigurasi Nova di node Compute
   import_tasks: compute.yml
   when: inventory_hostname in groups['compute']

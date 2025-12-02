@@ -1,40 +1,30 @@
 ---
-# ========================================
-# RabbitMQ User Setup for OpenStack
-# ========================================
-
-# 1) Ambil user yang ada di RabbitMQ
-- name: List existing RabbitMQ users
+- name: Ambil user yang ada di RabbitMQ
   ansible.builtin.command: rabbitmqctl list_users --formatter json
   register: rabbitmq_users_raw
   changed_when: false
 
-# 2) Parse JSON → list of {user, tags}
-- name: Parse RabbitMQ users JSON
+- name: Parse RabbitMQ user (JSON)
   ansible.builtin.set_fact:
     rabbitmq_users_list: "{{ rabbitmq_users_raw.stdout | from_json }}"
 
-# 3) Ekstrak hanya daftar username
-- name: Extract RabbitMQ user names
+- name: Ekstrak hanya daftar username
   ansible.builtin.set_fact:
     rabbitmq_usernames: "{{ rabbitmq_users_list | map(attribute='user') | list }}"
 
-# 4) Buat user openstack jika belum ada
-- name: Ensure openstack user exists
+- name: Buat user OpenStack (Jika tidak ada)
   ansible.builtin.command: rabbitmqctl add_user openstack {{ rabbitmq_password }}
   when: "'openstack' not in rabbitmq_usernames"
   register: add_openstack_user
   changed_when: add_openstack_user.rc == 0
 
-# 5) Set user tags (selalu aman / idempotent)
-- name: Set tags for openstack user
+- name: Set tags untuk user OpenStack
   ansible.builtin.command: rabbitmqctl set_user_tags openstack administrator
   when: "'openstack' in rabbitmq_usernames"
   register: tag_openstack_user
   changed_when: tag_openstack_user.rc == 0
 
-# 6) Set permission untuk vhost /
-- name: Ensure openstack permissions on vhost /
+- name: Set izin untuk vhost OpenStack /
   ansible.builtin.command: >
     rabbitmqctl set_permissions -p / openstack ".*" ".*" ".*"
   register: openstack_permissions

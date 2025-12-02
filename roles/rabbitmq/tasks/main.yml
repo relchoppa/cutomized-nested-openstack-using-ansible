@@ -1,5 +1,5 @@
 ---
-- name: Ensure prerequisite packages
+- name: Memastikan paket yang dibutuhkan
   ansible.builtin.apt:
     name:
       - curl
@@ -9,10 +9,7 @@
     state: present
     update_cache: yes
 
-# ------------------------------------------------------------
-# Clean up old repo definitions (Cloudsmith, PackageCloud, PPA)
-# ------------------------------------------------------------
-- name: Remove old RabbitMQ/Erlang sources
+- name: Menghapus repo RabbitMQ/Erlang yang lama
   ansible.builtin.file:
     path: "{{ item }}"
     state: absent
@@ -22,7 +19,7 @@
     - /etc/apt/sources.list.d/rabbitmq.list
   ignore_errors: yes
 
-- name: Remove legacy RabbitMQ GPG keys
+- name: Hapus RabbitMQ GPG keys yang lama
   ansible.builtin.file:
     path: "{{ item }}"
     state: absent
@@ -32,10 +29,7 @@
     - /etc/apt/trusted.gpg.d/rabbitmq-erlang.gpg
   ignore_errors: yes
 
-# ------------------------------------------------------------
-# Add Team RabbitMQ official repositories
-# ------------------------------------------------------------
-- name: Download Team RabbitMQ signing key (modern keyring format)
+- name: Download Team RabbitMQ signing key (format keyring modern)
   ansible.builtin.shell: |
     curl -fsSL "https://keys.openpgp.org/vks/v1/by-fingerprint/0A9AF2115F4687BD29803A206B73A36E6026DFCA" \
       | gpg --dearmor \
@@ -43,7 +37,7 @@
   args:
     creates: /usr/share/keyrings/com.rabbitmq.team.gpg
 
-- name: Add Team RabbitMQ APT repositories (noble)
+- name: Tambah RabbitMQ APT repositories (noble)
   ansible.builtin.copy:
     dest: /etc/apt/sources.list.d/rabbitmq.list
     mode: '0644'
@@ -55,7 +49,7 @@
       deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb2.rabbitmq.com/rabbitmq-server/ubuntu/noble noble main
   when: ansible_distribution_release == "noble"
 
-- name: Add Team RabbitMQ APT repositories (jammy fallback)
+- name: Tambah RabbitMQ APT repositories (jammy fallback)
   ansible.builtin.copy:
     dest: /etc/apt/sources.list.d/rabbitmq.list
     mode: '0644'
@@ -71,10 +65,7 @@
   ansible.builtin.apt:
     update_cache: yes
 
-# ------------------------------------------------------------
-# Install Erlang and RabbitMQ packages
-# ------------------------------------------------------------
-- name: Install Erlang and RabbitMQ
+- name: Install Erlang dan RabbitMQ
   ansible.builtin.apt:
     name:
       - erlang-base
@@ -97,19 +88,13 @@
       - rabbitmq-server
     state: present
 
-# ------------------------------------------------------------
-# Ensure RabbitMQ service is active
-# ------------------------------------------------------------
-- name: Ensure RabbitMQ service is enabled and started
+- name: Memastikan RabbitMQ enabled dan started
   ansible.builtin.systemd:
     name: rabbitmq-server
     enabled: yes
     state: started
 
-# ------------------------------------------------------------
-# Erlang Cookie Synchronization (cluster consistency)
-# ------------------------------------------------------------
-- name: Ensure RabbitMQ data directory exists
+- name: Memastikan direktori data RabbitMQ ada
   ansible.builtin.file:
     path: /var/lib/rabbitmq
     owner: rabbitmq
@@ -117,7 +102,7 @@
     mode: '0755'
     state: directory
 
-- name: Read Erlang cookie on leader node
+- name: Baca Erlang cookie di node Leader
   ansible.builtin.slurp:
     src: /var/lib/rabbitmq/.erlang.cookie
   register: rabbitmq_cookie_data
@@ -125,17 +110,17 @@
   changed_when: false
   failed_when: false
 
-- name: Set RabbitMQ cookie fact (leader)
+- name: Set RabbitMQ cookie fact (Leader)
   ansible.builtin.set_fact:
     rabbitmq_cookie: "{{ rabbitmq_cookie_data['content'] | b64decode }}"
   when: inventory_hostname == groups['controllers'][0]
 
-- name: Sync RabbitMQ cookie fact from leader
+- name: Sync RabbitMQ cookie fact dari Leader
   ansible.builtin.set_fact:
     rabbitmq_cookie: "{{ hostvars[groups['controllers'][0]].rabbitmq_cookie }}"
   when: inventory_hostname != groups['controllers'][0]
 
-- name: Ensure Erlang cookie is synchronized
+- name: Memastikan Erlang cookie sudah di sinkronisasi
   ansible.builtin.copy:
     content: "{{ rabbitmq_cookie }}"
     dest: /var/lib/rabbitmq/.erlang.cookie
@@ -146,7 +131,7 @@
     not lookup('file', '/var/lib/rabbitmq/.erlang.cookie', errors='ignore') or
     (lookup('file', '/var/lib/rabbitmq/.erlang.cookie', errors='ignore') != rabbitmq_cookie)
 
-- name: Restart RabbitMQ if cookie changed
+- name: Restart RabbitMQ jika cookie berubah
   ansible.builtin.systemd:
     name: rabbitmq-server
     state: restarted
@@ -154,10 +139,7 @@
     not lookup('file', '/var/lib/rabbitmq/.erlang.cookie', errors='ignore') or
     (lookup('file', '/var/lib/rabbitmq/.erlang.cookie', errors='ignore') != rabbitmq_cookie)
 
-# ------------------------------------------------------------
-# Deploy configuration and plugins
-# ------------------------------------------------------------
-- name: Deploy RabbitMQ main configuration
+- name: Deploy konfigurasi RabbitMQ
   ansible.builtin.template:
     src: rabbitmq.conf.j2
     dest: /etc/rabbitmq/rabbitmq.conf
@@ -175,5 +157,5 @@
     mode: '0644'
   notify: Restart RabbitMQ
 
-- name: Include user setup tasks
+- name: Setup user
   ansible.builtin.include_tasks: users.yml

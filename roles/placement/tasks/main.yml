@@ -1,10 +1,8 @@
 ---
-# Jalankan konfigurasi Placement di semua controller
-- name: Load placement controller tasks
+- name: Jalankan konfigurasi Placement di semua Controller
   import_tasks: controller.yml
   when: inventory_hostname in groups['controllers']
 
-# Registrasi Placement service + endpoints di Keystone (hanya controller-01)
-- name: Load placement endpoint tasks
+- name: Registrasi Placement service + endpoint (Hanya di Controller-01)
   import_tasks: endpoint.yml
   when: inventory_hostname == groups['controllers'][0]

@@ -1,5 +1,4 @@
 ---
-# Cek status cluster per-node (simple tapi cukup)
 - name: Cek status cluster (jika service sedang jalan)
   ansible.builtin.shell: |
     mysql -uroot -p'{{ mysql_root_password }}' -Nse "SHOW STATUS LIKE 'wsrep_cluster_status';" 2>/dev/null | awk '{print $2}'
@@ -14,12 +13,10 @@
   changed_when: false
   failed_when: false
 
-# Kalau bukan Primary atau size 0 → butuh bootstrap
 - name: Tentukan apakah butuh bootstrap
   ansible.builtin.set_fact:
     need_bootstrap: "{{ (cluster_status.stdout | default('Non-Primary')) != 'Primary' or (cluster_size.stdout | default('0')) | int == 0 }}"
 
-# Stop MariaDB sebelum bootstrap di leader
 - name: Stop MariaDB sebelum bootstrap jika diperlukan
   ansible.builtin.systemd:
     name: mariadb
@@ -27,8 +24,7 @@
   when: need_bootstrap | bool and inventory_hostname == groups['controllers'][0]
   become: yes
 
-# Bootstrap cluster pakai galera_new_cluster
-- name: Bootstrap cluster di node pertama jika Non-Primary
+- name: Bootstrap cluster di node pertama
   ansible.builtin.command: galera_new_cluster
   when: need_bootstrap | bool and inventory_hostname == groups['controllers'][0]
   become: yes
@@ -40,11 +36,9 @@
     timeout: 120
   when: need_bootstrap | bool and inventory_hostname == groups['controllers'][0]
 
-# restart supaya join ke cluster yang sudah bootstrap
-- name: Jalankan ulang service di node lain jika cluster sudah primary
+- name: Restart service di node lain jika cluster sudah primary
   ansible.builtin.systemd:
     name: mariadb
     state: restarted
   when: need_bootstrap | bool and inventory_hostname != groups['controllers'][0]
   become: yes
-

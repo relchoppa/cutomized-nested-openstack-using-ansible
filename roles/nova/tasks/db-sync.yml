@@ -1,12 +1,7 @@
 ---
-# ============================
-# Nova DB & User Setup
-# (idempotent, tanpa DROP)
-# ============================
-
 - block:
 
-    - name: Ensure Nova databases exist
+    - name: Memastikan database Nova ada
       community.mysql.mysql_db:
         name: "{{ item }}"
         state: present
@@ -20,7 +15,7 @@
         - nova_api
         - nova_cell0
 
-    - name: Ensure nova user for '%' with correct grants
+    - name: Memastikan nova user '%' aksesnya benar
       community.mysql.mysql_user:
         name: nova
         host: "%"
@@ -35,7 +30,7 @@
         login_password: "{{ mysql_root_password }}"
         login_unix_socket: /run/mysqld/mysqld.sock
 
-    - name: Ensure nova user for localhost
+    - name: Memastikan nova user untuk localhost
       community.mysql.mysql_user:
         name: nova
         host: "localhost"
@@ -59,9 +54,7 @@
 
   when: inventory_hostname == groups['controllers'][0]
 
-# ==========================================================
-# Nova DB SYNC + Cells v2 (controller-01 only)
-# ==========================================================
+# Nova DB Sync (Hanya di Controller-01)
 
 - name: Sync nova API DB
   command: nova-manage api_db sync
@@ -82,7 +75,7 @@
   run_once: true
   delegate_to: "{{ groups['controllers'][0] }}"
 
-- name: Create cell1 if not exists
+- name: Buat cell1 (Jika tidak ada)
   command: nova-manage cell_v2 create_cell --name cell1
   become: yes
   run_once: true

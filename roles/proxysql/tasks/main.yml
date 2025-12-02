@@ -1,6 +1,5 @@
 ---
-# ====== Install dependency ======
-- name: Ensure required packages are installed
+- name: Memastikan paket yang dibutuhkan sudah terinstall
   apt:
     name:
       - wget
@@ -8,22 +7,19 @@
     state: present
     update_cache: yes
 
-# ====== Download ProxySQL package ======
-- name: Download ProxySQL .deb package
+- name: Download paket ProxySQL .deb
   get_url:
     url: https://github.com/sysown/proxysql/releases/download/v2.4.7/proxysql_2.4.7-ubuntu22_amd64.deb
     dest: /tmp/proxysql_2.4.7-ubuntu22_amd64.deb
     mode: '0644'
   register: proxysql_pkg
 
-# ====== Install ProxySQL from downloaded package ======
-- name: Install ProxySQL from downloaded package
+- name: Install paket ProxySQL
   apt:
     deb: /tmp/proxysql_2.4.7-ubuntu22_amd64.deb
   when: proxysql_pkg is changed
 
-# ====== Deploy ProxySQL configuration ======
-- name: Deploy ProxySQL configuration
+- name: Deploy konfigurasi ProxySQL
   template:
     src: proxysql.cnf.j2
     dest: /etc/proxysql.cnf
@@ -32,15 +28,13 @@
     mode: '0644'
   notify: Restart proxysql
 
-# ====== Ensure ProxySQL service running ======
-- name: Ensure ProxySQL is enabled and started
+- name: Memastikan ProxySQL enabled dan started
   systemd:
     name: proxysql
     state: started
     enabled: yes
 
-# ====== Initialize cluster (only on controller-01) ======
-- name: Initialize ProxySQL cluster runtime and add Galera nodes
+- name: Buat ProxySQL Cluster runtime dan tambah node Galera (Hanya di Controller-01)
   shell: |
     mysql -u admin -padmin -h 127.0.0.1 -P6032 --ssl=0 <<'SQL'
     DELETE FROM mysql_servers WHERE hostgroup_id=10;
@@ -57,8 +51,7 @@
   register: proxysql_cluster_init
   changed_when: "'ERROR' not in proxysql_cluster_init.stdout"
 
-# ====== Sinkronisasi runtime ke disk (tanpa proxysql-admin) ======
-- name: Sync ProxySQL configuration manually (controller-01 only)
+- name: Sinkronisasi runtime ke disk tanpa proxysql-admin (Hanya di Controller-01)
   shell: |
     mysql -u admin -padmin -h 127.0.0.1 -P6032 --ssl=0 <<'SQL'
     LOAD ADMIN VARIABLES TO RUNTIME;
@@ -73,4 +66,3 @@
   when: inventory_hostname == groups['controllers'][0]
   register: proxysql_sync
   changed_when: "'ERROR' not in proxysql_sync.stderr"
-

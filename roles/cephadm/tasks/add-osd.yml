@@ -1,16 +1,14 @@
 ---
 # Cephadm - Add OSDs secara otomatis hanya 1x running
 
-# 1. Ambil informasi semua device Ceph (dari bootstrap node)
-- name: Get Ceph device list from bootstrap
+- name: Daftar device Ceph dari node bootstrap
   ansible.builtin.command: cephadm shell -- ceph orch device ls --format json
   register: ceph_devices_raw
   changed_when: false
   delegate_to: "{{ groups['controllers'][0] }}"
   run_once: true
 
-# 2. Ambil daftar hanya device yang available
-- name: Parse available OSD candidate devices
+- name: Parse device OSD yang tersedia
   ansible.builtin.set_fact:
     ceph_osd_candidates: >-
       {{
@@ -22,28 +20,25 @@
       }}
   run_once: true
 
-# 3. Debug kandidat OSD
-- name: Show OSD candidate devices
+- name: Tampilkan kandidat device OSD
   ansible.builtin.debug:
     msg: >
       "Kandidat device OSD ditemukan: {{ ceph_osd_candidates | length }} device(s)."
   run_once: true
 
-- name: Detail device kandidat (jika ada)
+- name: Detail device OSD jika ada
   ansible.builtin.debug:
     var: ceph_osd_candidates
   when: (ceph_osd_candidates | length) > 0
   run_once: true
 
-# 4. Apply OSD jika ada device available
-- name: Apply OSD to all available devices
+- name: Apply OSD jika ada perangkat
   ansible.builtin.command: cephadm shell -- ceph orch apply osd --all-available-devices
   when: (ceph_osd_candidates | length) > 0
   delegate_to: "{{ groups['controllers'][0] }}"
   run_once: true
 
-# 5. Skip jika tidak ada device tersedia
-- name: Skip OSD apply (no available device)
+- name: Skip jika tidak ada device tersedia
   ansible.builtin.debug:
     msg: "Tidak ada device kandidat yang available. Melewati apply OSD."
   when: (ceph_osd_candidates | length) == 0

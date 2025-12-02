@@ -1,17 +1,17 @@
 ---
-- name: Wait for RabbitMQ service to start
+- name: Tunggu RabbitMQ service start
   ansible.builtin.wait_for:
     port: 5672
     delay: 5
     timeout: 60
 
-- name: Get current cluster status
+- name: Ambil status Cluster sekarang
   ansible.builtin.command: rabbitmqctl cluster_status --formatter json
   register: rabbitmq_cluster_status
   changed_when: false
   failed_when: false
 
-- name: Parse cluster members safely (RabbitMQ ≥3.7 → 4.x)
+- name: Parse Cluster members (RabbitMQ ≥3.7 → 4.x)
   vars:
     cluster_json: "{{ (rabbitmq_cluster_status.stdout | from_json) if (rabbitmq_cluster_status.stdout is search('{')) else {} }}"
   ansible.builtin.set_fact:
@@ -26,27 +26,21 @@
       }}
   when: rabbitmq_cluster_status.rc == 0
 
-# ------------------------------------------------------------
-# Leader node only
-# ------------------------------------------------------------
-- name: Ensure leader app is running
+- name: Memastikan leader app running (Leader)
   ansible.builtin.command: rabbitmqctl start_app
   when: inventory_hostname == groups['controllers'][0]
 
-# ------------------------------------------------------------
-# Followers: join to leader
-# ------------------------------------------------------------
-- name: Stop app before cluster join (followers only)
+- name: Stop app sebelum join cluster (Followers)
   ansible.builtin.command: rabbitmqctl stop_app
   when:
     - inventory_hostname != groups['controllers'][0]
 
-- name: Reset node before join (followers only)
+- name: Reset node sebelum join (Followers)
   ansible.builtin.command: rabbitmqctl reset
   when:
     - inventory_hostname != groups['controllers'][0]
 
-- name: Wait until leader node is up (followers only)
+- name: Tunggu sampai node Leader up (Followers)
   ansible.builtin.command: rabbitmqctl cluster_status
   register: check_leader_ready
   retries: 10
@@ -55,27 +49,24 @@
   delegate_to: "{{ groups['controllers'][0] }}"
   when: inventory_hostname != groups['controllers'][0]
 
-- name: Join cluster to leader
+- name: Join Cluster ke Leader
   ansible.builtin.command: >
     rabbitmqctl join_cluster rabbit@{{ groups['controllers'][0] }}
   when:
     - inventory_hostname != groups['controllers'][0]
     - "('rabbit@' + inventory_hostname) not in rabbitmq_cluster_nodes"
 
-- name: Start app after join
+- name: Start app setelah join
   ansible.builtin.command: rabbitmqctl start_app
   when:
     - inventory_hostname != groups['controllers'][0]
 
-# ------------------------------------------------------------
-# Verify cluster membership
-# ------------------------------------------------------------
-- name: Verify cluster joined
+- name: Verifikasi Cluster
   ansible.builtin.command: rabbitmqctl cluster_status
   register: verify_cluster
   changed_when: false
 
-- name: Enable management plugin (idempotent)
+- name: Enable management plugin
   ansible.builtin.command: rabbitmq-plugins enable rabbitmq_management
   register: rabbitmq_plugins
   changed_when: "'Enabling plugins' in rabbitmq_plugins.stdout"

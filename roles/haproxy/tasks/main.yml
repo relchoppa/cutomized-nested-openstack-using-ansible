@@ -1,12 +1,11 @@
 ---
-# ====== Install Paket ======
 - name: Install HAProxy
   apt:
     name: "{{ haproxy_pkg }}"
     state: present
     update_cache: true
 
-- name: Izinkan HAProxy bind VIP early
+- name: Izinkan HAProxy bind VIP
   lineinfile:
     path: /etc/default/haproxy
     regexp: '^ENABLED='
@@ -19,7 +18,7 @@
     mode: "0644"
   notify: Restart haproxy
 
-- name: Ensure haproxy started
+- name: Memastikan HAProxy started
   service:
     name: haproxy
     state: started

@@ -1,7 +1,5 @@
 ---
-# === Install Nova Compute ===
-
-- name: Install nova compute packages
+- name: Install paket Nova untuk Compute
   apt:
     name:
       - nova-compute
@@ -11,13 +9,13 @@
     state: present
     update_cache: yes
 
-- name: Ensure libvirt service enabled
+- name: Memastikan libvirt service enabled
   systemd:
     name: libvirtd
     enabled: yes
     state: started
 
-- name: Deploy nova compute config
+- name: Deploy konfigurasi nova-compute
   template:
     src: nova-compute.conf.j2
     dest: /etc/nova/nova.conf
@@ -25,4 +23,4 @@
     group: nova
     mode: 0640
   notify:
-    - restart nova compute service
+    - Restart nova compute service

@@ -1,8 +1,4 @@
 ---
-# =======================================================
-# Auto-create Neutron defaults (NO parsing, no bullshit)
-# =======================================================
-
 - name: "Cek provider network {{ neutron_external_network_name }}"
   shell: |
     source {{ admin_openrc_path }}
@@ -24,8 +20,6 @@
     executable: /bin/bash
   when: ext_net_check.rc != 0
 
-# -------------------------------------------------------
-
 - name: "Cek tenant network {{ neutron_default_network_name }}"
   shell: |
     source {{ admin_openrc_path }}
@@ -43,8 +37,6 @@
   args:
     executable: /bin/bash
   when: tenant_net_check.rc != 0
-
-# -------------------------------------------------------
 
 - name: "Cek subnet {{ neutron_default_subnet_name }}"
   shell: |
@@ -67,8 +59,6 @@
     executable: /bin/bash
   when: subnet_check.rc != 0
 
-# -------------------------------------------------------
-
 - name: "Cek router {{ neutron_default_router_name }}"
   shell: |
     source {{ admin_openrc_path }}
@@ -87,8 +77,6 @@
     executable: /bin/bash
   when: router_check.rc != 0
 
-# -------------------------------------------------------
-
 - name: "Set external gateway router"
   shell: |
     source {{ admin_openrc_path }}
@@ -100,8 +88,6 @@
   failed_when: false
   changed_when: "'No changes' not in set_gateway.stderr"
 
-# -------------------------------------------------------
-
 - name: "Tambahkan subnet ke router"
   shell: |
     source {{ admin_openrc_path }}
@@ -111,4 +97,3 @@
   register: add_subnet
   failed_when: false
   changed_when: "'already has interface' not in add_subnet.stderr"
-
