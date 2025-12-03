@@ -1,5 +1,5 @@
 [DEFAULT]
-transport_url = rabbit://openstack:password@172.31.80.182:5672,openstack:password@172.31.80.144:5672,openstack:password@172.31.80.84:5672/
+transport_url = rabbit://openstack:password@controller-01:5672,openstack:password@controller-02:5672,openstack:password@controller-03:5672/
 use_neutron = true
 firewall_driver = nova.virt.firewall.NoopFirewallDriver
 state_path = /var/lib/nova
@@ -7,14 +7,14 @@ compute_driver = libvirt.LibvirtDriver
 my_ip = {{ ansible_host }}
 
 [api]
-auth_url = http://172.31.80.100:5000/v3
+auth_url = http://vip.internal:5000/v3
 auth_strategy = keystone
 metadata_listen = 0.0.0.0
 metadata_listen_port = 8775
 
 [keystone_authtoken]
-www_authenticate_uri = http://172.31.80.100:5000/
-auth_url = http://172.31.80.100:5000/v3
+www_authenticate_uri = http://vip.internal:5000/
+auth_url = http://vip.internal:5000/v3
 memcached_servers = controller-01:11211,controller-02:11211,controller-03:11211
 auth_type = password
 project_domain_name = Default
@@ -27,7 +27,7 @@ password = password
 enabled = true
 server_listen = 0.0.0.0
 server_proxyclient_address = {{ ansible_host }}
-novncproxy_base_url = http://172.31.249.100:6080/vnc_auto.html
+novncproxy_base_url = http://vip.external:6080/vnc_auto.html
 
 [glance]
 api_servers = http://controller-01:9292,http://controller-02:9292,http://controller-03:9292
@@ -50,8 +50,8 @@ connection_uri = qemu:///system
 ovsdb_connection = unix:/var/run/openvswitch/db.sock
 
 [neutron]
-url = http://172.31.80.100:9696
-auth_url = http://172.31.80.100:5000/v3
+url = http://vip.internal:9696
+auth_url = http://vip.internal:5000/v3
 auth_type = password
 project_domain_name = Default
 user_domain_name = Default
@@ -68,7 +68,7 @@ project_domain_name = Default
 project_name = service
 auth_type = password
 user_domain_name = Default
-auth_url = http://172.31.80.100:5000/v3
+auth_url = http://vip.internal:5000/v3
 username = placement
 password = password
-endpoint_override = http://172.31.80.100:8778
+endpoint_override = http://vip.internal:8778

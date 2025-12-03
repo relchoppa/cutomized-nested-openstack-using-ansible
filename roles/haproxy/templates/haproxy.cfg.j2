@@ -25,7 +25,7 @@ listen horizon
     bind 172.31.249.100:80
     mode http
     balance source
-    option httpchk GET /
+    option httpchk GET /horizon/
     http-check expect status 302
     option tcpka
     option tcplog

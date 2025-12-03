@@ -1,5 +1,5 @@
 [DEFAULT]
-transport_url = rabbit://openstack:password@172.31.80.182:5672,openstack:password@172.31.80.144:5672,openstack:password@172.31.80.84:5672/
+transport_url = rabbit://openstack:password@controller-01:5672,openstack:password@controller-02:5672,openstack:password@controller-03:5672/
 use_neutron = true
 firewall_driver = nova.virt.firewall.NoopFirewallDriver
 state_path = /var/lib/nova
@@ -9,10 +9,10 @@ host = {{ inventory_hostname }}
 osapi_compute_listen = {{ ansible_host }}
 
 [api_database]
-connection = mysql+pymysql://nova:password@172.31.80.100/nova_api
+connection = mysql+pymysql://nova:password@vip.internal/nova_api
 
 [database]
-connection = mysql+pymysql://nova:password@172.31.80.100/nova
+connection = mysql+pymysql://nova:password@vip.internal/nova
 
 [api]
 auth_strategy = keystone
@@ -21,7 +21,7 @@ metadata_listen_port = 8775
 workers = 1
 
 [keystone_authtoken]
-auth_url = http://172.31.80.100:5000/v3
+auth_url = http://vip.internal:5000/v3
 memcached_servers = controller-01:11211,controller-02:11211,controller-03:11211
 auth_type = password
 project_domain_name = Default
@@ -29,7 +29,7 @@ user_domain_name = Default
 project_name = service
 username = nova
 password = password
-www_authenticate_uri = http://172.31.80.100:5000
+www_authenticate_uri = http://vip.internal:5000
 interface = public
 region_name = RegionOne
 
@@ -52,12 +52,12 @@ project_domain_name = Default
 project_name = service
 auth_type = password
 user_domain_name = Default
-auth_url = http://172.31.80.100:5000/v3
+auth_url = http://vip.internal:5000/v3
 username = placement
 password = password
 
 [neutron]
-auth_url = http://172.31.80.100:5000
+auth_url = http://vip.internal:5000
 auth_type = password
 project_domain_name = Default
 user_domain_name = Default
