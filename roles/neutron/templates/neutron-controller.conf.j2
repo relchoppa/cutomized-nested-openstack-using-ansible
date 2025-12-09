@@ -27,7 +27,7 @@ ovsdb_connection = tcp:{{ ansible_host }}:6640
 auth_strategy = keystone
 
 [database]
-connection = mysql+pymysql://neutron:password@{{ galera_vip }}/neutron
+connection = mysql+pymysql://neutron:password@{{ galera_vip }}:6033/neutron
 
 [keystone_authtoken]
 www_authenticate_uri = http://{{ keystone_vip }}:5000

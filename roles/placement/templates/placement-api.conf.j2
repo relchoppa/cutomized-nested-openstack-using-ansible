@@ -1,4 +1,4 @@
-<VirtualHost *:8778>
+<VirtualHost {{ ansible_host }}:8778>
     WSGIDaemonProcess placement processes=3 threads=1 user=placement group=placement display-name=%{GROUP}
     WSGIProcessGroup placement
     WSGIScriptAlias / /usr/bin/placement-api

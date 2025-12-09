@@ -22,8 +22,7 @@
         name: "{{ db.user }}"
         password: "{{ db.password }}"
         host: "{{ host }}"
-        priv:
-          "{{ db.name }}.*": "ALL"
+        priv: "{{ db.name }}.*:ALL"
         append_privs: yes
         state: present
         login_user: root

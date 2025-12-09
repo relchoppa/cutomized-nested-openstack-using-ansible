@@ -6,12 +6,12 @@
     --config-file /etc/neutron/plugins/ml2/ml2_conf.ini
     upgrade head" neutron
   args:
-    creates: /var/lib/neutron/.db_synced
+    creates: /var/lib/neutron/.db_sync_complete
   become: true
 
 - name: Tandai Neutron DB synced
   ansible.builtin.file:
-    path: /var/lib/neutron/.db_synced
+    path: /var/lib/neutron/.db_sync_complete
     state: touch
     owner: neutron
     group: neutron

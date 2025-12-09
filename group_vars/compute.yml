@@ -10,6 +10,7 @@ external_bridge: "br-ex"
 configure_ovn_central: false
 ovn_install_central: false
 ovn_install_host: true
+ovn_physnet: "physnet1"
 
 # IP local compute untuk geneve encap
 ovn_local_ip: "{{ ansible_host }}"

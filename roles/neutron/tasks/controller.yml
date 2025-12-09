@@ -56,6 +56,12 @@
     group: neutron
     mode: "0750"
 
+- name: Stop neutron-server sebelum DB sync
+  ansible.builtin.service:
+    name: neutron-server
+    state: stopped
+  when: inventory_hostname == groups['controllers'][0]
+
 - name: Neutron DB sync (Hanya di Controller-01)
   ansible.builtin.import_tasks: db-sync.yml
   when: inventory_hostname == groups['controllers'][0]

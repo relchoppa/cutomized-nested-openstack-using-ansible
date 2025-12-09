@@ -25,7 +25,3 @@
     group: nova
     mode: 0640
   notify: Restart nova controller services
-
-- name: Nova DB sync
-  import_tasks: db-sync.yml
-  when: inventory_hostname == groups['controllers'][0]

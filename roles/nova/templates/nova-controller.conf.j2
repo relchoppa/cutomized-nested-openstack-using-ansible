@@ -9,10 +9,10 @@ host = {{ inventory_hostname }}
 osapi_compute_listen = {{ ansible_host }}
 
 [api_database]
-connection = mysql+pymysql://nova:password@vip.internal/nova_api
+connection = mysql+pymysql://nova:password@vip.internal:6033/nova_api
 
 [database]
-connection = mysql+pymysql://nova:password@vip.internal/nova
+connection = mysql+pymysql://nova:password@vip.internal:6033/nova
 
 [api]
 auth_strategy = keystone

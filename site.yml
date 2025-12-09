@@ -1,14 +1,14 @@
+# STAGE 0 — Install Ansible collections
 - hosts: localhost
   gather_facts: false
-  become: false
   tasks:
-    - name: Ensure required Ansible collections are installed
+    - name: Memastikan Ansible collections yang dibutuhkan ada
       ansible.builtin.command: ansible-galaxy collection install -r collections/requirements.yml
       changed_when: false
       run_once: true
-      tags: always
 
-# Deployment Controller
+
+# STAGE 1 — Environment Services
 - hosts: controllers
   become: true
   serial: 1
@@ -21,6 +21,21 @@
     - proxysql
     - rabbitmq
     - cephadm
+
+  post_tasks:
+
+    - name: Bootstrap Galera cluster
+      include_tasks: roles/galera/tasks/bootstrap.yml
+
+    - name: Bootstrap RabbitMQ cluster
+      include_tasks: roles/rabbitmq/tasks/bootstrap.yml
+
+# STAGE 2 — OpenStack Services
+- hosts: controllers
+  become: true
+  serial: 1
+
+  roles:
     - keystone
     - portsecurity
     - placement
@@ -31,20 +46,26 @@
     - fix-eventlet
 
   post_tasks:
-    - name: Bootstrap Galera cluster (run sequentially)
-      include_tasks: roles/galera/tasks/bootstrap.yml
-
-    - name: Bootstrap RabbitMQ cluster (idempotent)
-      include_tasks: roles/rabbitmq/tasks/bootstrap.yml
-
-    - name: Bootstrap Glance API (idempotent)
+    - name: Bootstrap Glance API (Hanya Controller-01)
       include_tasks: roles/glance/tasks/bootstrap.yml
       when: inventory_hostname == groups['controllers'][0]
 
-# Deployment Compute
+    - name: Sync DB Nova
+      include_tasks: roles/nova/tasks/db-sync.yml
+      when: inventory_hostname == groups['controllers'][0]
+
+# STAGE 3 — Computes
 - hosts: compute
   become: true
+
   roles:
     - ovs-ovn
     - nova
     - neutron
+
+  post_tasks:
+    - name: Discover host Compute (Hanya Controller-01)
+      command: nova-manage cell_v2 discover_hosts --verbose
+      become: yes
+      delegate_to: "{{ groups['controllers'][0] }}"
+      run_once: true

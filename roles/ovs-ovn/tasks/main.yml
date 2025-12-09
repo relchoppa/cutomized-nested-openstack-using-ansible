@@ -144,7 +144,29 @@
     enabled: true
   when: ovn_install_host | default(true) | bool
 
-- name: Set external_ids pada controller agar muncul sebagai OVN chassis
+- name: Start OVN Controller (Hanya Compute)
+  systemd:
+    name: ovn-controller
+    state: started
+    enabled: true
+  when:
+    - inventory_hostname in groups['compute']
+
+- name: Set external_ids pada Compute agar muncul sebagai OVN chassis
+  command: >
+    ovs-vsctl set open .
+      external-ids:system-id="{{ inventory_hostname }}"
+      external-ids:hostname="{{ inventory_hostname }}"
+      external-ids:ovn-encap-type=geneve
+      external-ids:ovn-encap-ip="{{ ovn_local_ip }}"
+      external-ids:ovn-remote="{{ ovn_sb_remotes_controller }}"
+      external-ids:ovn-bridge-mappings="{{ ovn_physnet }}:{{ external_bridge }}"
+  when:
+    - inventory_hostname in groups['compute']
+    - ovn_install_host | default(true) | bool
+  changed_when: false
+
+- name: Set external_ids pada Controller agar muncul sebagai OVN chassis
   command: >
     ovs-vsctl set open . 
       external-ids:system-id="{{ inventory_hostname }}"
@@ -185,32 +207,36 @@
     - inventory_hostname in groups['controllers']
     - configure_ovn_central | default(true) | bool
 
-- name: Start ovn-ovsdb-server services
-  systemd:
+- name: Start ovn-ovsdb-server services (Hanya Controller)
+  service:
     name: "{{ item }}"
     state: started
     enabled: true
   loop:
     - ovn-ovsdb-server-nb
     - ovn-ovsdb-server-sb
+  when: inventory_hostname in groups['controllers']
 
-- name: Tunggu socket ovnnb_db.ctl
+- name: Tunggu socket ovnnb_db.ctl (Hanya Controller)
   wait_for:
     path: /var/run/ovn/ovnnb_db.ctl
     state: present
     timeout: 60
+  when: inventory_hostname in groups['controllers']
 
-- name: Tunggu socket ovnsb_db.ctl
+- name: Tunggu socket ovnsb_db.ctl (Hanya Controller)
   wait_for:
     path: /var/run/ovn/ovnsb_db.ctl
     state: present
     timeout: 60
+  when: inventory_hostname in groups['controllers']
 
-- name: Start ovn-northd
+- name: Start ovn-northd (Hanya Controller)
   systemd:
     name: ovn-northd
     state: started
     enabled: true
+  when: inventory_hostname in groups['controllers']
 
 - import_tasks: ovn-gateway.yml
   when:

@@ -1,0 +1,10 @@
+#!/usr/bin/python3
+import sys
+
+# Pastikan oslo_config tidak membaca argumen Apache (yang berisi argumen httpd)
+sys.argv = ['keystone-wsgi-public']
+
+from keystone.server import wsgi as ks_wsgi
+
+# Inisialisasi aplikasi WSGI Keystone
+application = ks_wsgi.initialize_public_application()

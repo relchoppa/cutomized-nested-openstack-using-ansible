@@ -1,4 +1,12 @@
 ---
+- name: Tunggu Keystone via VIP benar-benar siap
+  ansible.builtin.wait_for:
+    host: "{{ keystone_vip }}"
+    port: 5000
+    timeout: 120
+    delay: 2
+    state: started
+
 - name: Jalankan konfigurasi Placement di semua Controller
   import_tasks: controller.yml
   when: inventory_hostname in groups['controllers']

@@ -1,4 +1,4 @@
-<VirtualHost *:80>
+<VirtualHost {{ ansible_host }}:80>
     ServerName {{ inventory_hostname }}
 
     # Proses WSGI untuk Horizon

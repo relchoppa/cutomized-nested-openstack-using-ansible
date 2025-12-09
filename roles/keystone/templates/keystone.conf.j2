@@ -6,7 +6,7 @@ debug = true
 handlers = stderr,file
 
 [database]
-connection = mysql+pymysql://{{ keystone_db_user }}:{{ keystone_db_password }}@{{ galera_vip }}/{{ keystone_db }}
+connection = mysql+pymysql://{{ keystone_db_user }}:{{ keystone_db_password }}@{{ galera_vip }}:6033/{{ keystone_db }}
 
 [token]
 provider = fernet

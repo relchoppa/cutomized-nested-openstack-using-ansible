@@ -1,0 +1,4165 @@
+
+##### FILE: ./README.md
+----------------------------------------
+# ===== Template konfigurasi /etc/hosts =====
+
+127.0.0.1 localhost
+
+# Controller
+172.31.80.182 controller-01
+172.31.80.144 controller-02
+172.31.80.84 controller-03
+
+# Compute
+172.31.80.131 compute-01
+172.31.80.87 compute-02
+172.31.80.193 compute-03
+
+#VIP
+172.31.80.100 vip.internal
+172.31.249.100 vip.external
+
+# Control Node
+172.31.80.153 control-node
+
+# The following lines are desirable for IPv6 capable hosts
+::1 ip6-localhost ip6-loopback
+fe00::0 ip6-localnet
+ff00::0 ip6-mcastprefix
+ff02::1 ip6-allnodes
+ff02::2 ip6-allrouters
+ff02::3 ip6-allhosts
+
+# Notes: Sesuaikan IP dan Hostname dengan Topologi yang anda gunakan
+
+##### FILE: ./ansible.cfg
+----------------------------------------
+# Mengatur perilaku default Ansible: matikan host key check, deteksi Python otomatis dan konfigurasi SSH non-interaktif
+
+[defaults]
+host_key_checking = False
+interpreter_python = auto
+
+[ssh_connection]
+ssh_args = -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+
+##### FILE: ./collections/requirements.yml
+----------------------------------------
+# Mendefinisikan Ansible Collections yang harus di-install di community.mysql
+
+collections:
+  - name: community.mysql
+
+##### FILE: ./group_vars/compute.yml
+----------------------------------------
+# VIP internal
+vip_address: 172.31.80.100
+
+# Variabel konfigurasi OVS
+mgmt_iface: "ens3"
+external_iface: "ens4"
+external_bridge: "br-ex"
+
+# Variabel konfigurasi OVN
+configure_ovn_central: false
+ovn_install_central: false
+ovn_install_host: true
+
+# IP local compute untuk geneve encap
+ovn_local_ip: "{{ ansible_host }}"
+
+# OVN ports
+ovn_nb_port: 6641
+ovn_sb_port: 6642
+
+# IP controller untuk SB remotes
+ovn_cluster_ips: "{{ groups['controllers'] | map('extract', hostvars, 'ovn_local_ip') | list }}"
+
+ovn_sb_remotes_controller: "{{ ovn_cluster_ips
+  | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ (ovn_sb_port|string))
+  | join(',') }}"
+
+rabbitmq_password: "password"
+
+##### FILE: ./group_vars/controllers.yml
+----------------------------------------
+---
+# NOTES PENTING!
+# Saat pertama kali run playbook, set ovn_force_rebootstrap dan neutron_auto_create True, hanya saat pertama kali run
+
+###########################
+## Keepalived & HAProxy  ##
+###########################
+
+# VIP untuk layanan Keepalived & HAProxy
+vip_address: 172.31.80.100
+vip_cidr: 24
+vip_interface: ens3
+
+# HAProxy
+haproxy_stats_user: stats
+haproxy_stats_pass: "admin"
+haproxy_mysql_port: 3306
+haproxy_mysql_check_user: "admin"
+haproxy_mysql_check_pass: "admin"
+
+###########################
+####  Galera Cluster   ####
+###########################
+
+# Galera
+galera_cluster_name: "galera_cluster"
+galera_bind_address: "0.0.0.0"
+galera_wsrep_provider: "/usr/lib/galera/libgalera_smm.so"
+galera_sst_method: "rsync"
+galera_default_storage_engine: "InnoDB"
+galera_binlog_format: "ROW"
+galera_innodb_autoinc_lock_mode: 2
+galera_nodes_ips: "{{ groups['controllers'] | map('extract', hostvars, 'galera_ip') | list }}"
+mysql_root_password: "admin"
+
+# Tuning Galera
+galera_innodb_buffer_pool_size: "1G"
+galera_innodb_log_file_size: "256M"
+galera_max_connections: 4096
+
+# Paket auto-detect untuk Ubuntu
+mariadb_server_pkg: "mariadb-server"
+galera_pkg: "galera-4"
+mariadb_client_pkg: "mariadb-client"
+mariadb_backup_pkg: "mariadb-backup"
+keepalived_pkg: "keepalived"
+haproxy_pkg: "haproxy"
+
+###########################
+####   OVS Dan OVN     ####
+###########################
+ovn_is_gateway: true
+ovn_physnet: "physnet1"
+
+# Perubahaan interface untuk OVS
+mgmt_iface: "ens3"
+external_iface: "ens4"
+external_bridge: "br-ex"
+
+# OVN ports
+ovn_nb_port: 6641
+ovn_sb_port: 6642
+ovn_nb_cluster_port: 6643
+ovn_sb_cluster_port: 6644
+
+# Kumpulan IP cluster dari inventory
+ovn_cluster_ips: "{{ groups['controllers'] | map('extract', hostvars, 'ovn_local_ip') | list }}"
+
+# Remotes untuk client connections (digunakan ovn-northd & client)
+ovn_nb_remotes: "{{ ovn_cluster_ips
+  | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ (ovn_nb_port|string))
+  | join(',') }}"
+
+ovn_sb_remotes: "{{ ovn_cluster_ips
+  | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ (ovn_sb_port|string))
+  | join(',') }}"
+
+# Remotes untuk RAFT cluster internal
+ovn_nb_cluster_remotes: "{{ ovn_cluster_ips
+  | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ (ovn_nb_cluster_port|string))
+  | join(',') }}"
+
+ovn_sb_cluster_remotes: "{{ ovn_cluster_ips
+  | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ (ovn_sb_cluster_port|string))
+  | join(',') }}"
+
+# Remote untuk ovn-controller (akses southbound) ======
+ovn_sb_remotes_controller: "{{ ovn_cluster_ips
+  | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ (ovn_sb_port|string))
+  | join(',') }}"
+
+# Kondisi
+ovn_central_enabled: true
+configure_ovn_central: true
+ovn_install_host: true
+ovn_install_central: true
+ovn_local_ip: "{{ ansible_host }}"
+
+# Set true hanya ketika pertama kali deploy, seterusnya false
+ovn_force_rebootstrap: true
+
+###########################
+##   ProxySQL Cluster    ##
+###########################
+
+# Variabel Konfigurasi ProxySQL
+proxysql_cluster_user: "proxycluster"
+proxysql_cluster_password: "admin"
+proxysql_monitor_user: "proxysql_monitor"
+proxysql_monitor_pass: "monitor"
+proxysql_admin_user: "admin"
+proxysql_admin_pass: "admin"
+proxysql_sql_port: 6033
+proxysql_admin_port: 6032
+
+###########################
+###       Cephadm       ###
+###########################
+ceph_cluster_network: 172.31.80.0/24
+ceph_dashboard_user: admin
+ceph_dashboard_password: admin
+ceph_bootstrap_host: controller-01
+
+###########################
+#####     RabbitMQ    #####
+###########################
+rabbitmq_password: "password"
+
+###########################
+## Disable Port Security ##
+###########################
+
+# Mematikan Port Security di OpenStack Baremetal
+vip_internal: "172.31.80.100"
+vip_external: "172.31.249.100"
+
+baremetal_controller: "172.31.0.254"
+baremetal_user: "init5"
+
+training_project_name: "Training"
+
+controller_instances:
+  - controller-01
+  - controller-02
+  - controller-03
+
+###########################
+####    Admin Openrc   ####
+###########################
+admin_openrc_path: "/home/init5/admin-openrc"
+
+###########################
+### Database OpenStack  ###
+###########################
+openstack_databases:
+  - name: keystone
+    user: keystone
+    password: password
+    hosts: ["localhost", "%"]
+
+  - name: glance
+    user: glance
+    password: password
+    hosts: ["localhost", "%"]
+
+  - name: nova
+    user: nova
+    password: password
+    hosts: ["localhost", "%"]
+
+  - name: nova_api
+    user: nova
+    password: password
+    hosts: ["localhost", "%"]
+
+  - name: nova_cell0
+    user: nova
+    password: password
+    hosts: ["localhost", "%"]
+
+  - name: neutron
+    user: neutron
+    password: password
+    hosts: ["localhost", "%"]
+
+  - name: placement
+    user: placement
+    password: password
+    hosts: ["localhost", "%"]
+
+###########################
+###       Keystone      ###
+###########################
+
+# VIP untuk koneksi DB & API
+galera_vip: "172.31.80.100"
+keystone_vip: "172.31.80.100"
+
+# Admin bootstrap
+keystone_admin_password: "password"
+keystone_region: "RegionOne"
+
+keystone_db: "{{ (openstack_databases | selectattr('name', 'equalto', 'keystone') | first).name }}"
+keystone_db_user: "{{ (openstack_databases | selectattr('name', 'equalto', 'keystone') | first).user }}"
+keystone_db_password: "{{ (openstack_databases | selectattr('name', 'equalto', 'keystone') | first).password }}"
+
+###########################
+#######    Glance   #######
+###########################
+glance_bind_port: 9292
+glance_vip: 172.31.80.100
+glance_keystone_password: password
+glance_rbd_pool: images
+glance_rbd_user: glance
+glance_rbd_ceph_conf: /etc/ceph/ceph.conf
+
+
+###########################
+#####      Nova       #####
+###########################
+nova_db_password: "password"
+nova_keystone_password: "password"
+
+###########################
+#####    Placement    #####
+###########################
+placement_db: "{{ (openstack_databases | selectattr('name', 'equalto', 'placement') | first).name }}"
+placement_db_user: "{{ (openstack_databases | selectattr('name', 'equalto', 'placement') | first).user }}"
+placement_db_password: "{{ (openstack_databases | selectattr('name', 'equalto', 'placement') | first).password }}"
+placement_keystone_password: "password"
+
+###########################
+#####     Neutron     #####
+###########################
+
+# Set true hanya ketika pertama kali deploy
+neutron_auto_create_network: true
+
+neutron_default_network_name: "demo-net"
+neutron_default_subnet_name: "demo-subnet"
+neutron_default_subnet_cidr: "192.168.100.0/24"
+neutron_default_router_name: "demo-router"
+neutron_external_network_name: "ext-net"
+
+##### FILE: ./inventory/hosts.ini
+----------------------------------------
+[controllers]
+
+controller-01 ansible_host=172.31.80.155 ansible_user=init5 keepalived_state=MASTER keepalived_priority=100 galera_ip=172.31.80.155 galera_name=controller-01 ovn_role=leader  ovn_local_ip=172.31.80.155
+controller-02 ansible_host=172.31.80.135 ansible_user=init5 keepalived_state=BACKUP keepalived_priority=98 galera_ip=172.31.80.135 galera_name=controller-02 ovn_role=follower ovn_local_ip=172.31.80.135
+controller-03 ansible_host=172.31.80.171 ansible_user=init5 keepalived_state=BACKUP keepalived_priority=96 galera_ip=172.31.80.171 galera_name=controller-03 ovn_role=follower ovn_local_ip=172.31.80.171
+
+[compute]
+compute-01 ansible_host=172.31.80.223 ansible_user=init5
+compute-02 ansible_host=172.31.80.169 ansible_user=init5
+compute-03 ansible_host=172.31.80.68 ansible_user=init5
+
+##### FILE: ./roles/cephadm/handlers/main.yml
+----------------------------------------
+---
+- name: Restart layanan Ceph
+  ansible.builtin.command: ceph orch restart all
+
+##### FILE: ./roles/cephadm/tasks/add-osd.yml
+----------------------------------------
+---
+# Cephadm - Add OSDs secara otomatis hanya 1x running
+
+- name: Daftar device Ceph dari node bootstrap
+  ansible.builtin.command: cephadm shell -- ceph orch device ls --format json
+  register: ceph_devices_raw
+  changed_when: false
+  delegate_to: "{{ groups['controllers'][0] }}"
+  run_once: true
+
+- name: Parse device OSD yang tersedia
+  ansible.builtin.set_fact:
+    ceph_osd_candidates: >-
+      {{
+        (ceph_devices_raw.stdout | from_json)
+        | selectattr('devices', 'defined')
+        | map(attribute='devices') | list | flatten
+        | selectattr('available', 'equalto', true)
+        | list
+      }}
+  run_once: true
+
+- name: Tampilkan kandidat device OSD
+  ansible.builtin.debug:
+    msg: >
+      "Kandidat device OSD ditemukan: {{ ceph_osd_candidates | length }} device(s)."
+  run_once: true
+
+- name: Detail device OSD jika ada
+  ansible.builtin.debug:
+    var: ceph_osd_candidates
+  when: (ceph_osd_candidates | length) > 0
+  run_once: true
+
+- name: Apply OSD jika ada perangkat
+  ansible.builtin.command: cephadm shell -- ceph orch apply osd --all-available-devices
+  when: (ceph_osd_candidates | length) > 0
+  delegate_to: "{{ groups['controllers'][0] }}"
+  run_once: true
+
+- name: Skip jika tidak ada device tersedia
+  ansible.builtin.debug:
+    msg: "Tidak ada device kandidat yang available. Melewati apply OSD."
+  when: (ceph_osd_candidates | length) == 0
+  run_once: true
+
+##### FILE: ./roles/cephadm/tasks/bootstrap.yml
+----------------------------------------
+---
+- name: Bootstrap Ceph cluster
+  ansible.builtin.command: >
+    cephadm bootstrap
+    --mon-ip {{ ansible_host }}
+    --initial-dashboard-user admin
+    --initial-dashboard-password admin
+    --ssh-user root
+  args:
+    creates: /etc/ceph/ceph.conf
+
+- name: Fix podman lock sebelum konfigurasi Cephadm
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /var/lib/containers/storage/db.sql
+    - /var/lib/containers/storage/overlay-images/images.lock
+    - /var/lib/containers/storage/overlay-containers/containers.lock
+  ignore_errors: true
+
+- name: Restart podman sebelum digunakan Cephadm
+  systemd:
+    name: podman
+    state: restarted
+
+- name: Export Ceph public key
+  ansible.builtin.command: cephadm shell -- ceph auth export
+  register: ceph_pub
+  changed_when: false
+
+##### FILE: ./roles/cephadm/tasks/main.yml
+----------------------------------------
+---
+- name: Install dependensi Cephadm di semua controller
+  ansible.builtin.apt:
+    name:
+      - podman
+      - lvm2
+      - python3
+      - python3-pip
+    state: present
+    update_cache: yes
+  become: yes
+
+- name: Menghapus Ceph GPG key lama jika ada
+  ansible.builtin.file:
+    path: /usr/share/keyrings/ceph.gpg
+    state: absent
+
+- name: Menambahkan Ceph GPG Key (Reef Jammy)
+  ansible.builtin.command: >
+    bash -c "curl -fsSL https://download.ceph.com/keys/release.asc |
+    gpg --dearmor -o /usr/share/keyrings/ceph.gpg"
+  args:
+    creates: /usr/share/keyrings/ceph.gpg
+
+- name: Menambahkan repositori Ceph (Reef Jammy)
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/usr/share/keyrings/ceph.gpg] https://download.ceph.com/debian-reef/ jammy main"
+    filename: ceph
+
+- name: Install Cephadm dan Ceph-common
+  ansible.builtin.apt:
+    name:
+      - cephadm
+      - ceph-common
+    state: present
+    update_cache: yes
+
+- name: Bootstrap Ceph cluster di node pertama
+  include_tasks: bootstrap.yml
+  when: inventory_hostname == groups['controllers'][0]
+
+# SSH Key Generation & Distribution
+
+- name: Cek apakah SSH public key Ceph sudah ada
+  ansible.builtin.stat:
+    path: /etc/ceph/ceph.pub
+  register: ceph_pub_stat
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Generate SSH key untuk Cephadm jika belum ada
+  ansible.builtin.openssh_keypair:
+    path: /etc/ceph/ceph
+    type: rsa
+    size: 4096
+    owner: root
+    group: root
+    mode: '0600'
+  when:
+    - inventory_hostname == groups['controllers'][0]
+    - ceph_pub_stat.stat.exists is not defined or not ceph_pub_stat.stat.exists
+
+- name: Ambil SSH public key Ceph dari bootstrap node
+  ansible.builtin.slurp:
+    src: /etc/ceph/ceph.pub
+  register: ceph_pubkey_b64
+  when:
+    - inventory_hostname == groups['controllers'][0]
+
+- name: Copy SSH public key dari bootstrap node ke semua node follower
+  ansible.builtin.authorized_key:
+    user: root
+    state: present
+    key: "{{ ceph_pubkey_b64.content | b64decode }}"
+  delegate_to: "{{ item }}"
+  with_items: "{{ groups['controllers'][1:] }}"
+  when:
+    - inventory_hostname == groups['controllers'][0]
+
+# Ekspansi Cluster tambah host
+
+- name: Install container engine (podman)
+  ansible.builtin.apt:
+    name:
+      - podman
+      - lvm2
+    state: present
+    update_cache: yes
+  become: yes
+
+- name: Menambahkan followers pada bootstrap known_hosts
+  ansible.builtin.known_hosts:
+    name: "{{ hostvars[item]['ansible_host'] | default(item) }}"
+    key: "{{ lookup('pipe', 'ssh-keyscan -T 5 ' ~ (hostvars[item]['ansible_host'] | default(item))) }}"
+  loop: "{{ groups['controllers'][1:] }}"
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Memastikan container engine & deps pada followers
+  ansible.builtin.apt:
+    name:
+      - podman
+      - lvm2
+      - python3
+      - python3-pip
+    state: present
+    update_cache: yes
+  become: yes
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['controllers'][1:] }}"
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Verifikasi podman pada followers
+  ansible.builtin.command: bash -lc "command -v podman && podman --version"
+  register: podman_check
+  changed_when: false
+  failed_when: podman_check.rc != 0
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['controllers'][1:] }}"
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Cek daftar host Ceph yang sudah ada
+  ansible.builtin.command: cephadm shell -- ceph orch host ls --format json
+  register: ceph_hosts
+  changed_when: false
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Tambahkan node lain ke Ceph cluster
+  ansible.builtin.command: >
+    cephadm shell -- ceph orch host add {{ item }} {{ hostvars[item]['ansible_host'] }}
+  with_items: "{{ groups['controllers'][1:] }}"
+  when:
+    - inventory_hostname == groups['controllers'][0]
+    - item not in (ceph_hosts.stdout | from_json | map(attribute='hostname') | list)
+
+# Ceph config untuk Glance (Pool + User + Keyring)
+
+- name: Cek daftar pool Ceph
+  ansible.builtin.command: cephadm shell -- ceph osd pool ls --format json
+  register: ceph_pool_list
+  changed_when: false
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- name: Buat pool 'images' jika belum ada
+  ansible.builtin.command: cephadm shell -- ceph osd pool create images 64
+  when: "'images' not in (ceph_pool_list.stdout | from_json | list)"
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- name: Buat atau update user client.glance dengan caps RBD
+  ansible.builtin.command: >
+    cephadm shell -- ceph auth get-or-create client.glance
+    mon 'profile rbd'
+    osd 'profile rbd pool=images'
+    mgr 'profile rbd'
+  register: ceph_glance_user
+  changed_when: >
+    'created' in ceph_glance_user.stdout or
+    'added' in ceph_glance_user.stdout
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- name: Export raw keyring client.glance dari Ceph
+  ansible.builtin.command: >
+    cephadm shell -- ceph auth get client.glance
+  register: glance_keyring_raw
+  changed_when: false
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- name: Tulis keyring client.glance ke /etc/ceph/ceph.client.glance.keyring di semua controller
+  ansible.builtin.copy:
+    dest: /etc/ceph/ceph.client.glance.keyring
+    content: "{{ glance_keyring_raw.stdout }}"
+    owner: root
+    group: root
+    mode: '0600'
+  when: glance_keyring_raw.stdout is defined
+
+- name: Set permission keyring untuk Glance (root-only)
+  ansible.builtin.file:
+    path: /etc/ceph/ceph.client.glance.keyring
+    owner: root
+    group: root
+    mode: '0600'
+
+# Debugging dan status
+
+- name: Debug info SSH key status
+  debug:
+    msg: "SSH key sudah ada: {{ ceph_pub_stat.stat.exists | default(false) }}"
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Tambahkan OSD jika device tersedia (delegate ke bootstrap)
+  include_tasks: add-osd.yml
+
+##### FILE: ./roles/fix-eventlet/handlers/main.yml
+----------------------------------------
+---
+- name: restart layanan nova controller
+  service:
+    name: "{{ item }}"
+    state: restarted
+    enabled: yes
+  loop:
+    - nova-api
+    - nova-scheduler
+    - nova-conductor
+    - nova-novncproxy
+
+
+##### FILE: ./roles/fix-eventlet/tasks/main.yml
+----------------------------------------
+---
+# Fix eventlet + Nova monkey patch Python 3.12
+
+- name: Memastikan paket python3-eventlet ada
+  apt:
+    name: python3-eventlet
+    state: present
+    update_cache: yes
+
+- name: Cek lokasi patcher.py eventlet dari paket distro
+  stat:
+    path: /usr/lib/python3/dist-packages/eventlet/patcher.py
+  register: eventlet_patcher
+
+- name: Patch eventlet RLock untuk nova versi Python 3.12
+  blockinfile:
+    path: /usr/lib/python3/dist-packages/eventlet/patcher.py
+    marker: "# {mark} ANSIBLE PATCH FOR PYTHON312"
+    insertafter: EOF
+    block: |
+      import threading
+      # Fix RLock bug untuk eventlet versi Python 3.12
+      if hasattr(threading, "_RLock"):
+          threading.RLock = threading._RLock
+  when:
+    - inventory_hostname == groups['controllers'][0]
+    - eventlet_patcher.stat.exists
+
+- name: Memastikan semua binary nova menggunakan eventlet.monkey_patch
+  blockinfile:
+    path: "/usr/bin/{{ item }}"
+    marker: "# {mark} ANSIBLE MONKEY PATCH"
+    insertbefore: "^from nova\\.cmd"
+    block: |
+      import eventlet
+      eventlet.monkey_patch()
+  loop:
+    - nova-api
+    - nova-conductor
+    - nova-scheduler
+    - nova-novncproxy
+  when: inventory_hostname in groups['controllers']
+  notify: restart layanan nova controller
+
+
+##### FILE: ./roles/galera/handlers/main.yml
+----------------------------------------
+---
+- name: Restart MariaDB
+  ansible.builtin.shell: |
+    # Node bootstrap tidak boleh restart
+    if [ "{{ inventory_hostname }}" = "{{ groups['controllers'][0] }}" ]; then
+        echo "SKIP restart pada bootstrap node {{ inventory_hostname }}"
+        exit 0
+    fi
+
+    # Cek apakah cluster sudah PRIMARY
+    STATUS=$(mysql -uroot -p'{{ mysql_root_password }}' -Nse \
+      "SHOW STATUS LIKE 'wsrep_cluster_status';" 2>/dev/null | awk '{print $2}')
+
+    if [ "$STATUS" != "Primary" ]; then
+        echo "Cluster belum PRIMARY, skip restart untuk {{ inventory_hostname }}"
+        exit 0
+    fi
+
+    # Restart hanya jika aman
+    echo "Restart MariaDB aman pada {{ inventory_hostname }}"
+    systemctl restart mariadb
+  notify:
+    - Tunggu MariaDB
+  changed_when: false
+
+- name: Tunggu MariaDB
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 3306
+    delay: 3
+    timeout: 90
+
+##### FILE: ./roles/galera/tasks/bootstrap.yml
+----------------------------------------
+---
+- name: Cek status cluster (jika service sedang jalan)
+  ansible.builtin.shell: |
+    mysql -uroot -p'{{ mysql_root_password }}' -Nse "SHOW STATUS LIKE 'wsrep_cluster_status';" 2>/dev/null | awk '{print $2}'
+  register: cluster_status
+  changed_when: false
+  failed_when: false
+
+- name: Cek ukuran cluster
+  ansible.builtin.shell: |
+    mysql -uroot -p'{{ mysql_root_password }}' -Nse "SHOW STATUS LIKE 'wsrep_cluster_size';" 2>/dev/null | awk '{print $2}'
+  register: cluster_size
+  changed_when: false
+  failed_when: false
+
+- name: Tentukan apakah butuh bootstrap
+  ansible.builtin.set_fact:
+    need_bootstrap: "{{ (cluster_status.stdout | default('Non-Primary')) != 'Primary' or (cluster_size.stdout | default('0')) | int == 0 }}"
+
+- name: Stop MariaDB sebelum bootstrap jika diperlukan
+  ansible.builtin.systemd:
+    name: mariadb
+    state: stopped
+  when: need_bootstrap | bool and inventory_hostname == groups['controllers'][0]
+  become: yes
+
+- name: Bootstrap cluster di node pertama
+  ansible.builtin.command: galera_new_cluster
+  when: need_bootstrap | bool and inventory_hostname == groups['controllers'][0]
+  become: yes
+
+- name: Tunggu MariaDB setelah bootstrap
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 3306
+    timeout: 120
+  when: need_bootstrap | bool and inventory_hostname == groups['controllers'][0]
+
+- name: Restart service di node lain jika cluster sudah primary
+  ansible.builtin.systemd:
+    name: mariadb
+    state: restarted
+  when: need_bootstrap | bool and inventory_hostname != groups['controllers'][0]
+  become: yes
+
+##### FILE: ./roles/galera/tasks/main.yml
+----------------------------------------
+---
+- name: Install MariaDB + Galera
+  ansible.builtin.package:
+    name:
+      - "{{ mariadb_server_pkg }}"
+      - "{{ galera_pkg }}"
+    state: present
+  become: yes
+
+- name: Bersihkan file duplikat lama (jika ada)
+  ansible.builtin.replace:
+    path: /etc/mysql/mariadb.conf.d/60-galera.cnf
+    regexp: '^(wsrep_.*|binlog_format=.*|default_storage_engine=.*|innodb_autoinc_lock_mode=.*)$'
+    replace: '# removed by ansible'
+  ignore_errors: true
+  become: yes
+
+- name: Deploy config Galera utama (60-galera.cnf)
+  ansible.builtin.template:
+    src: galera.cnf.j2
+    dest: /etc/mysql/mariadb.conf.d/60-galera.cnf
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - Restart MariaDB
+    - Tunggu MariaDB
+  become: yes
+
+- name: Deploy tuning (99-galera-tuning.cnf)
+  ansible.builtin.template:
+    src: 99-galera-tuning.cnf.j2
+    dest: /etc/mysql/mariadb.conf.d/99-galera-tuning.cnf
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - Restart MariaDB
+    - Tunggu MariaDB
+  become: yes
+
+- name: Memastikan MariaDB enabled
+  ansible.builtin.systemd:
+    name: mariadb
+    enabled: true
+  become: yes
+
+- name: Bootstrap atau join Galera Cluster (controller-01 sebagai leader)
+  ansible.builtin.import_tasks: bootstrap.yml
+
+- name: Start MariaDB (Cluster leader skip)
+  ansible.builtin.systemd:
+    name: mariadb
+    state: started
+  when: not (need_bootstrap | default(false) | bool and inventory_hostname == groups['controllers'][0])
+  become: yes
+
+- name: Tunggu 3306
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 3306
+    timeout: 90
+
+- name: Setup DB dan User OpenStack
+  ansible.builtin.include_tasks: openstack-db.yml
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Tampilkan status Cluster
+  ansible.builtin.shell: |
+    mysql -uroot -p'{{ mysql_root_password }}' -Nse "
+      SHOW VARIABLES LIKE 'wsrep_provider';
+      SHOW VARIABLES LIKE 'wsrep_cluster_address';
+      SHOW STATUS   LIKE 'wsrep_cluster_status';
+      SHOW STATUS   LIKE 'wsrep_local_state_comment';
+      SHOW STATUS   LIKE 'wsrep_cluster_size';
+    " || true
+  register: wsrep_status
+  changed_when: false
+
+- name: Debug cluster
+  ansible.builtin.debug:
+    var: wsrep_status.stdout_lines
+
+
+##### FILE: ./roles/galera/tasks/openstack-db.yml
+----------------------------------------
+---
+- name: Install MySQL Python
+  ansible.builtin.package:
+    name: python3-pymysql
+    state: present
+
+- block:
+    - name: Buat database OpenStack
+      community.mysql.mysql_db:
+        name: "{{ item.name }}"
+        state: present
+        encoding: utf8
+        collation: utf8_general_ci
+        login_user: root
+        login_password: "{{ mysql_root_password }}"
+        login_unix_socket: /run/mysqld/mysqld.sock
+      loop: "{{ openstack_databases }}"
+      become: true
+
+    - name: Buat OpenStack users dan grant privileges
+      community.mysql.mysql_user:
+        name: "{{ db.user }}"
+        password: "{{ db.password }}"
+        host: "{{ host }}"
+        priv: "{{ db.name }}.*:ALL"
+        append_privs: yes
+        state: present
+        login_user: root
+        login_password: "{{ mysql_root_password }}"
+        login_unix_socket: /run/mysqld/mysqld.sock
+      loop: "{{ openstack_databases | subelements('hosts') }}"
+      loop_control:
+        loop_var: dbpair
+      vars:
+        db: "{{ dbpair.0 }}"
+        host: "{{ dbpair.1 }}"
+      when: db.user != "nova"
+      become: true
+
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Tampilkan database yang dibuat
+  ansible.builtin.shell: "mysql -S /run/mysqld/mysqld.sock -e 'SHOW DATABASES;'"
+  register: dbs
+  changed_when: false
+  become: true
+
+- name: Debug output
+  ansible.builtin.debug:
+    var: dbs.stdout_lines
+  when: inventory_hostname == groups['controllers'][0]
+
+
+##### FILE: ./roles/galera/templates/99-galera-tuning.cnf.j2
+----------------------------------------
+[mysqld]
+default_storage_engine={{ galera_default_storage_engine }}
+binlog_format={{ galera_binlog_format }}
+innodb_autoinc_lock_mode={{ galera_innodb_autoinc_lock_mode }}
+
+##### FILE: ./roles/galera/templates/galera.cnf.j2
+----------------------------------------
+[mysqld]
+bind-address=0.0.0.0
+wsrep_on=ON
+wsrep_provider=/usr/lib/galera/libgalera_smm.so
+wsrep_cluster_name="{{ galera_cluster_name }}"
+wsrep_cluster_address="gcomm://{{ galera_nodes_ips | join(',') }}"
+wsrep_node_address="{{ galera_ip }}"
+wsrep_node_name="{{ galera_name }}"
+wsrep_sst_method=rsync
+default_storage_engine=InnoDB
+binlog_format=ROW
+innodb_autoinc_lock_mode=2
+
+##### FILE: ./roles/glance/handlers/main.yml
+----------------------------------------
+---
+- name: Restart glance-api
+  ansible.builtin.service:
+    name: glance-api
+    state: restarted
+
+##### FILE: ./roles/glance/tasks/bootstrap.yml
+----------------------------------------
+---
+# Glance DB Sync
+
+- name: Jalankan glance-manage db_sync
+  ansible.builtin.command: >
+    su -s /bin/sh -c "glance-manage db_sync" glance
+  become: yes
+  args:
+    creates: /var/lib/glance/.db_synced
+
+- name: Tandai db synced
+  ansible.builtin.file:
+    path: /var/lib/glance/.db_synced
+    state: touch
+  become: yes
+
+# Bootstrap Keystone untuk Glance
+
+- name: Memastikan service project ada
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack project show service
+  register: service_project_check
+  failed_when: false
+  changed_when: false
+
+- name: Buat service project (Jika tidak ada)
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack project create --domain Default --description "Service Project" service
+  args:
+    executable: /bin/bash
+  when: service_project_check.rc != 0
+
+- name: Memastikan Glance user ada
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack user show glance
+  register: glance_user_check
+  failed_when: false
+  changed_when: false
+
+- name: Buat Glance user (Jika tidak ada)
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack user create --domain Default --password {{ glance_keystone_password }} glance
+  args:
+    executable: /bin/bash
+  when: glance_user_check.rc != 0
+
+- name: Berikan role admin ke Glance
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack role add --project service --user glance admin
+  args:
+    executable: /bin/bash
+
+# Glance Service Registration
+
+- name: Cek glance service
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack service show image
+  register: glance_service_check
+  failed_when: false
+  changed_when: false
+
+- name: Buat Glance service
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack service create --name glance --description "OpenStack Image Service" image
+  args:
+    executable: /bin/bash
+  when: glance_service_check.rc != 0
+
+# Glance Endpoints
+
+- name: Cek Glance endpoints yang sudah ada
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service image -f value -c Interface
+  register: glance_endpoints
+  failed_when: false
+  changed_when: false
+  args:
+    executable: /bin/bash
+
+- name: Buat Glance public endpoint (Jika tidak ada)
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} image public http://{{ glance_vip }}:9292
+  when: "'public' not in glance_endpoints.stdout"
+  args:
+    executable: /bin/bash
+
+- name: Buat Glance internal endpoint (Jika tidak ada)
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} image internal http://{{ glance_vip }}:9292
+  when: "'internal' not in glance_endpoints.stdout"
+  args:
+    executable: /bin/bash
+
+- name: Buat Glance admin endpoint (Jika tidak ada)
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} image admin http://{{ glance_vip }}:9292
+  when: "'admin' not in glance_endpoints.stdout"
+  args:
+    executable: /bin/bash
+
+
+##### FILE: ./roles/glance/tasks/main.yml
+----------------------------------------
+---
+- name: Install Glance dan Ceph Client
+  ansible.builtin.package:
+    name:
+      - glance
+      - python3-glanceclient
+      - python3-rbd
+      - ceph-common
+    state: present
+  tags: glance
+
+- name: Memastikan /etc/glance ada
+  ansible.builtin.file:
+    path: /etc/glance
+    state: directory
+    owner: root
+    group: glance
+    mode: "0750"
+  tags: glance
+
+- name: Deploy glance-api.conf
+  ansible.builtin.template:
+    src: glance-api.conf.j2
+    dest: /etc/glance/glance-api.conf
+    owner: root
+    group: glance
+    mode: "0640"
+  notify: Restart glance-api
+  tags: glance
+
+- name: Enable dan start glance-api service
+  ansible.builtin.service:
+    name: glance-api
+    enabled: yes
+    state: started
+  tags: glance
+
+- name: Jalankan bootstrap hanya di controller-01
+  ansible.builtin.include_tasks: bootstrap.yml
+  when: inventory_hostname == groups['controllers'][0]
+  tags:
+    - glance
+    - glance-bootstrap
+
+##### FILE: ./roles/glance/templates/glance-api.conf.j2
+----------------------------------------
+[DEFAULT]
+# Bind ke IP lokal masing-masing controller (IP management)
+bind_host = {{ glance_bind_host | default(ansible_host) }}
+bind_port = {{ glance_bind_port | default(9292) }}
+
+# Logging dasar (Opsional)
+log_dir = /var/log/glance
+
+{% set glance_db = (openstack_databases | selectattr('name', 'equalto', 'glance') | list).0 %}
+
+[database]
+connection = mysql+pymysql://{{ glance_db.user }}:{{ glance_db.password }}@{{ mysql_vip | default(glance_vip) }}/glance
+
+[keystone_authtoken]
+www_authenticate_uri = http://{{ keystone_vip }}:5000
+auth_url = http://{{ keystone_vip }}:5000
+
+# Memcached di semua controller
+memcached_servers = {% for host in groups['controllers'] %}{{ hostvars[host].galera_ip }}:11211{% if not loop.last %},{% endif %}{% endfor %}
+
+auth_type = password
+project_domain_name = Default
+user_domain_name = Default
+project_name = service
+username = glance
+password = {{ glance_keystone_password }}
+
+# Keamanan
+delay_auth_decision = False
+service_token_roles_required = True
+
+[paste_deploy]
+flavor = keystone
+
+[glance_store]
+stores = rbd,http
+default_store = rbd
+
+rbd_store_pool = {{ glance_rbd_pool }}
+rbd_store_user = {{ glance_rbd_user }}
+rbd_store_ceph_conf = {{ glance_rbd_ceph_conf }}
+
+# Debug (Opsional)
+show_image_direct_url = True
+
+##### FILE: ./roles/haproxy/handlers/main.yml
+----------------------------------------
+---
+- name: Restart haproxy
+  service:
+    name: haproxy
+    state: restarted
+
+##### FILE: ./roles/haproxy/tasks/main.yml
+----------------------------------------
+---
+- name: Install HAProxy
+  apt:
+    name: "{{ haproxy_pkg }}"
+    state: present
+    update_cache: true
+
+- name: Izinkan HAProxy bind VIP
+  lineinfile:
+    path: /etc/default/haproxy
+    regexp: '^ENABLED='
+    line: 'ENABLED=1'
+
+- name: Deploy haproxy.cfg
+  template:
+    src: haproxy.cfg.j2
+    dest: /etc/haproxy/haproxy.cfg
+    mode: "0644"
+  notify: Restart haproxy
+
+- name: Memastikan HAProxy started
+  service:
+    name: haproxy
+    state: started
+    enabled: true
+
+##### FILE: ./roles/haproxy/templates/haproxy.cfg.j2
+----------------------------------------
+global
+    log /dev/log    local0
+    log /dev/log    local1 notice
+    daemon
+    stats socket /run/haproxy/admin.sock mode 600 level admin
+    tune.ssl.default-dh-param 2048
+
+defaults
+    mode http
+    log global
+    option httplog
+    option dontlognull
+    timeout connect 10s
+    timeout client  1m
+    timeout server  1m
+
+listen stats
+    bind *:8088
+    stats enable
+    stats uri /stats
+    stats refresh 5s
+    stats auth admin:admin
+
+listen horizon
+    bind 172.31.249.100:80
+    mode http
+    balance source
+    option httpchk GET /horizon/
+    http-check expect status 302
+    option tcpka
+    option tcplog
+{% for host in groups['controllers'] %}
+    server {{ host }} {{ hostvars[host].ansible_host }}:80 check inter 2s fall 3 rise 2
+{% endfor %}
+
+listen keystone_api
+    bind 172.31.80.100:5000
+    bind 172.31.249.100:5000
+    mode http
+    balance source
+    option httpchk GET /v3/
+    http-check expect rstatus (2|3|4)[0-9][0-9]
+    option tcpka
+    option tcplog
+{% for host in groups['controllers'] %}
+    server {{ host }} {{ hostvars[host].galera_ip }}:5000 check inter 2s fall 3 rise 2
+{% endfor %}
+
+listen neutron_api
+    bind 172.31.80.100:9696
+    bind 172.31.249.100:9696
+    mode http
+    balance source
+    option httpchk GET /v2.0/
+    http-check expect rstatus (2|3|4)[0-9][0-9]
+    option tcpka
+    option tcplog
+{% for host in groups['controllers'] %}
+    server {{ host }} {{ hostvars[host].galera_ip }}:9696 check inter 2s fall 3 rise 2
+{% endfor %}
+
+listen nova_compute_api
+    bind 172.31.80.100:8774
+    bind 172.31.249.100:8774
+    mode http
+    balance source
+    option httpchk GET /
+    http-check expect status 200
+    option tcpka
+    option tcplog
+{% for host in groups['controllers'] %}
+    server {{ host }} {{ hostvars[host].galera_ip }}:8774 check inter 2s fall 3 rise 2
+{% endfor %}
+
+listen placement_api
+    bind 172.31.80.100:8778
+    bind 172.31.249.100:8778
+    mode http
+    balance source
+    option httpchk GET /
+    http-check expect status 200
+    option tcpka
+    option tcplog
+{% for host in groups['controllers'] %}
+    server {{ host }} {{ hostvars[host].galera_ip }}:8778 check inter 2s fall 3 rise 2
+{% endfor %}
+
+listen glance_api
+    bind 172.31.80.100:9292
+    bind 172.31.249.100:9292
+    mode http
+    balance source
+    option httpchk GET /healthcheck
+    http-check expect status 200
+    option tcpka
+    option tcplog
+{% for host in groups['controllers'] %}
+    server {{ host }} {{ hostvars[host].galera_ip }}:9292 check inter 2s fall 3 rise 2
+{% endfor %}
+
+listen nova_novncproxy
+    bind 172.31.80.100:6080
+    bind 172.31.249.100:6080
+    mode http
+    balance source
+{% for host in groups['controllers'] %}
+    server {{ host }} {{ hostvars[host].galera_ip }}:6080 check inter 2s fall 3 rise 2
+{% endfor %}
+
+#frontend fe_amqp
+#    bind 172.31.80.100:5672
+#    mode tcp
+#    option tcplog
+#    default_backend be_amqp
+
+backend be_amqp
+    mode tcp
+    balance source
+    option tcp-check
+    default-server inter 2s fall 3 rise 2
+{% for host in groups['controllers'] %}
+    server {{ host }} {{ hostvars[host].galera_ip }}:5672 check inter 2s fall 3 rise 2
+{% endfor %}
+
+##### FILE: ./roles/horizon/handlers/main.yml
+----------------------------------------
+---
+- name: Restart Apache
+  ansible.builtin.service:
+    name: apache2
+    state: restarted
+
+- name: Restart memcached
+  ansible.builtin.service:
+    name: memcached
+    state: restarted
+
+##### FILE: ./roles/horizon/tasks/main.yml
+----------------------------------------
+---
+- name: Install Horizon
+  ansible.builtin.package:
+    name:
+      - openstack-dashboard
+      - python3-memcache
+    state: present
+
+- name: Deploy konfigurasi memcached
+  ansible.builtin.template:
+    src: memcached.conf.j2
+    dest: /etc/memcached.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart memcached
+
+- name: Memastikan Apache listen di port 80
+  ansible.builtin.lineinfile:
+    path: /etc/apache2/ports.conf
+    regexp: '^#?Listen 80'
+    line: 'Listen {{ ansible_host }}:80'
+  notify: Restart Apache
+
+- name: Deploy Horizon local_settings.py
+  ansible.builtin.template:
+    src: local_settings.py.j2
+    dest: /etc/openstack-dashboard/local_settings.py
+    owner: root
+    group: horizon
+    mode: '0640'
+  notify: Restart Apache
+
+- name: Disable konfigurasi default Horizon untuk menghindari duplikasi daemon WSGI
+  ansible.builtin.command: a2disconf openstack-dashboard
+  ignore_errors: true
+  register: disable_horizon_conf
+  changed_when: disable_horizon_conf.rc == 0
+  notify: Restart Apache
+
+- name: Hapus konfig default Horizon symlink
+  ansible.builtin.file:
+    path: /etc/apache2/conf-enabled/openstack-dashboard.conf
+    state: absent
+  ignore_errors: true
+  notify: Restart Apache
+
+- name: Deploy Apache VHost untuk Horizon
+  ansible.builtin.template:
+    src: openstack-dashboard.conf.j2
+    dest: /etc/apache2/sites-available/openstack-dashboard.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart Apache
+
+- name: Disable default Apache VHost
+  ansible.builtin.file:
+    path: /etc/apache2/sites-enabled/000-default.conf
+    state: absent
+  notify: Restart Apache
+
+- name: Enable Horizon Apache site
+  ansible.builtin.command: a2ensite openstack-dashboard
+  register: horizon_enable
+  changed_when: true
+  notify: Restart Apache
+
+##### FILE: ./roles/horizon/templates/local_settings.py.j2
+----------------------------------------
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.memcached.PyMemcacheCache",
+        "LOCATION": [
+        {% for host in groups['controllers'] %}
+            "{{ hostvars[host].ansible_host }}:11211",
+        {% endfor %}
+        ],
+    }
+}
+
+SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
+SESSION_TIMEOUT = 1800  # 30 menit
+
+OPENSTACK_HOST = "vip.internal"
+OPENSTACK_KEYSTONE_URL = "http://vip.internal:5000/v3"
+OPENSTACK_KEYSTONE_MULTIDOMAIN_SUPPORT = True
+
+OPENSTACK_API_VERSIONS = {
+    "identity": 3,
+    "image": 2,
+    "volume": 3,
+}
+
+OPENSTACK_KEYSTONE_DEFAULT_DOMAIN = "default"
+OPENSTACK_KEYSTONE_DEFAULT_ROLE = "admin"
+
+ALLOWED_HOSTS = ['*']
+
+WEBROOT = '/horizon/'
+STATIC_URL = '/horizon/static/'
+
+CSRF_COOKIE_SECURE = False
+SESSION_COOKIE_SECURE = False
+
+TIME_ZONE = "Asia/Jakarta"
+
+
+##### FILE: ./roles/horizon/templates/memcached.conf.j2
+----------------------------------------
+-d
+logfile /var/log/memcached.log
+-m 64
+-p 11211
+-u memcache
+-l {{ ansible_host }}
+-P /var/run/memcached/memcached.pid
+
+##### FILE: ./roles/horizon/templates/openstack-dashboard.conf.j2
+----------------------------------------
+<VirtualHost *:80>
+    ServerName {{ inventory_hostname }}
+
+    # Proses WSGI untuk Horizon
+    WSGIDaemonProcess horizon user=horizon group=horizon processes=3 threads=10 display-name=%{GROUP}
+    WSGIProcessGroup horizon
+    WSGIApplicationGroup %{GLOBAL}
+
+    # Entry point WSGI Horizon (BENAR → wsgi.py)
+    WSGIScriptAlias /horizon /usr/share/openstack-dashboard/openstack_dashboard/wsgi.py
+
+    # Static files
+    Alias /static /var/lib/openstack-dashboard/static/
+    Alias /horizon/static /var/lib/openstack-dashboard/static/
+
+    <Directory /usr/share/openstack-dashboard/openstack_dashboard>
+        Require all granted
+    </Directory>
+
+    <Directory /usr/share/openstack-dashboard/openstack_dashboard/wsgi.py>
+        Require all granted
+    </Directory>
+
+    <Directory /var/lib/openstack-dashboard/static>
+        Require all granted
+    </Directory>
+
+    ErrorLog ${APACHE_LOG_DIR}/horizon_error.log
+    CustomLog ${APACHE_LOG_DIR}/horizon_access.log combined
+</VirtualHost>
+
+
+##### FILE: ./roles/keepalived/handlers/main.yml
+----------------------------------------
+---
+- name: Restart keepalived
+  service:
+    name: keepalived
+    state: restarted
+
+##### FILE: ./roles/keepalived/tasks/main.yml
+----------------------------------------
+---
+- name: Install Keepalived
+  apt:
+    name: "{{ keepalived_pkg }}"
+    state: present
+    update_cache: true
+
+- name: Enable non-local bind
+  sysctl:
+    name: net.ipv4.ip_nonlocal_bind
+    value: "1"
+    state: present
+    sysctl_set: true
+    reload: true
+
+- name: Deploy keepalived.conf
+  template:
+    src: keepalived.conf.j2
+    dest: /etc/keepalived/keepalived.conf
+    mode: "0644"
+  notify: Restart keepalived
+
+- name: Memastikan keepalived started
+  service:
+    name: keepalived
+    state: started
+    enabled: true
+
+##### FILE: ./roles/keepalived/templates/keepalived.conf.j2
+----------------------------------------
+# ====== Global ======
+global_defs {
+  script_user root
+  enable_script_security
+}
+
+# ====== Scripts Failover ======
+vrrp_script chk_proxysql {
+  script "/bin/sh -c '/usr/bin/pgrep -x proxysql >/dev/null 2>&1'"
+  interval 2
+  fall 2
+  rise 1
+  weight 3
+}
+
+vrrp_script chk_haproxy {
+  script "/bin/sh -c '/usr/bin/pgrep -x haproxy >/dev/null 2>&1'"
+  interval 2
+  fall 2
+  rise 1
+  weight 3
+}
+
+# ====== Internal Network ======
+vrrp_instance VI_internal {
+    state {{ keepalived_state }}
+    interface ens3
+    version 2
+    virtual_router_id 51
+    priority {{ keepalived_priority }}
+    advert_int 1
+
+    authentication {
+        auth_type PASS
+        auth_pass 1234
+    }
+
+    virtual_ipaddress {
+        172.31.80.100/24 dev ens3
+    }
+
+    track_script {
+        chk_proxysql
+    }
+}
+
+# ====== External Network ======
+vrrp_instance VI_external {
+    state {{ keepalived_state }}
+    interface br-ex
+    version 2
+    virtual_router_id 61
+    priority {{ keepalived_priority }}
+    advert_int 1
+
+    authentication {
+        auth_type PASS
+        auth_pass 1234
+    }
+
+    virtual_ipaddress {
+        172.31.249.100/32 dev br-ex
+    }
+
+    track_script {
+        chk_haproxy
+    }
+}
+
+##### FILE: ./roles/keystone/handlers/main.yml
+----------------------------------------
+---
+- name: Restart Apache
+  ansible.builtin.service:
+    name: apache2
+    state: restarted
+    enabled: true
+
+##### FILE: ./roles/keystone/tasks/bootstrap.yml
+----------------------------------------
+---
+# === Jalankan hanya di controller-01 ===
+
+# 1. Sync database hanya sekali
+- name: Jalankan keystone-manage db_sync
+  ansible.builtin.command: keystone-manage db_sync
+  become: true
+  become_user: root
+  args:
+    creates: /var/lib/keystone/.db_synced
+
+# 2. Setup Fernet & Credential keys (hanya jika belum ada)
+- name: Setup fernet keys (once)
+  ansible.builtin.command: keystone-manage fernet_setup --keystone-user keystone --keystone-group keystone
+  args:
+    creates: /etc/keystone/fernet-keys/0
+
+- name: Setup credential keys (once)
+  ansible.builtin.command: keystone-manage credential_setup --keystone-user keystone --keystone-group keystone
+  args:
+    creates: /etc/keystone/credential-keys/0
+
+- name: Tunggu Apache sudah bind 5000
+  ansible.builtin.wait_for:
+    host: "{{ ansible_host }}"
+    port: 5000
+    delay: 2
+    timeout: 120
+    state: started
+
+# 3. Bootstrap Keystone (once)
+- name: Bootstrap Keystone service
+  ansible.builtin.command: >
+    keystone-manage bootstrap
+    --bootstrap-password {{ keystone_admin_password }}
+    --bootstrap-admin-url http://{{ keystone_vip }}:5000/v3/
+    --bootstrap-internal-url http://{{ keystone_vip }}:5000/v3/
+    --bootstrap-public-url http://{{ keystone_vip }}:5000/v3/
+    --bootstrap-region-id {{ keystone_region }}
+  args:
+    creates: /var/lib/keystone/.bootstrapped
+
+- name: Cek service projek
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack project show service
+  register: service_project_check
+  failed_when: false
+  changed_when: false
+
+- name: Buat service projek
+  ansible.builtin.shell: >
+    . /root/admin-openrc &&
+    openstack project create --domain Default --description "Service Project" service
+  args:
+    executable: /bin/bash
+  when: service_project_check.rc != 0
+
+# 4. Tandai sudah bootstrap
+- name: Tandai sudah bootstrap
+  ansible.builtin.file:
+    path: /var/lib/keystone/.bootstrapped
+    state: touch
+
+##### FILE: ./roles/keystone/tasks/main.yml
+----------------------------------------
+---
+- name: Instal paket Keystone dan Apache
+  ansible.builtin.package:
+    name:
+      - keystone
+      - apache2
+      - libapache2-mod-wsgi-py3
+      - python3-openstackclient
+    state: present
+  tags: keystone
+
+- name: Disable semua konfigurasi bawaan Keystone
+  ansible.builtin.shell: |
+    for c in keystone-wsgi-public keystone-wsgi-admin keystone; do
+        a2disconf $c 2>/dev/null || true
+    done
+  changed_when: false
+
+- name: Full cleanup seluruh konfigurasi Apache Keystone bawaan paket
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apache2/conf-available/keystone.conf
+    - /etc/apache2/conf-available/keystone-wsgi.conf
+    - /etc/apache2/conf-available/keystone-wsgi-public.conf
+    - /etc/apache2/conf-available/keystone-wsgi-admin.conf
+    - /etc/apache2/conf-enabled/keystone.conf
+    - /etc/apache2/conf-enabled/keystone-wsgi.conf
+    - /etc/apache2/conf-enabled/keystone-wsgi-public.conf
+    - /etc/apache2/conf-enabled/keystone-wsgi-admin.conf
+    - /etc/apache2/sites-available/keystone.conf
+    - /etc/apache2/sites-enabled/keystone.conf
+    - /etc/apache2/sites-available/keystone-wsgi.conf
+    - /etc/apache2/sites-enabled/keystone-wsgi.conf
+  ignore_errors: true
+  notify: Restart Apache
+
+- name: Hapus semua symlinks konfigurasi bawaan Keystone
+  ansible.builtin.shell: "find /etc/apache2 -type l -name '*keystone*' -delete"
+  ignore_errors: true
+  notify: Restart Apache
+
+- name: Konfigurasi Apache agar listen pada IP internal node
+  ansible.builtin.template:
+    src: ports.conf.j2
+    dest: /etc/apache2/ports.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart Apache
+
+- name: Deploy /etc/keystone/keystone.conf
+  ansible.builtin.template:
+    src: keystone.conf.j2
+    dest: /etc/keystone/keystone.conf
+    owner: root
+    group: keystone
+    mode: '0640'
+  notify: Restart Apache
+
+- name: Memastikan Apache tidak listen port 80
+  ansible.builtin.replace:
+    path: /etc/apache2/ports.conf
+    regexp: '^Listen 80'
+    replace: '#Listen 80'
+  notify: Restart Apache
+
+- name: Bersihkan seluruh file konfigurasi VHost Keystone lama
+  ansible.builtin.find:
+    paths:
+      - /etc/apache2/sites-available/
+      - /etc/apache2/sites-enabled/
+    patterns: "wsgi-keystone.conf"
+  register: old_keystone_sites
+
+- name: Hapus VHost Keystone lama
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ old_keystone_sites.files }}"
+  ignore_errors: true
+  notify: Restart Apache
+
+- name: Deploy Keystone WSGI wrapper
+  ansible.builtin.template:
+    src: keystone-wsgi-wrapper.py.j2
+    dest: /usr/local/bin/keystone-wsgi-public-wrapper
+    owner: keystone
+    group: keystone
+    mode: '0755'
+
+- name: Deploy file VHost Keystone (wsgi-keystone.conf)
+  ansible.builtin.template:
+    src: wsgi-keystone.conf.j2
+    dest: /etc/apache2/sites-available/wsgi-keystone.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart Apache
+
+- name: Hapus symlink lama sebelum enable site
+  ansible.builtin.file:
+    path: /etc/apache2/sites-enabled/wsgi-keystone.conf
+    state: absent
+  ignore_errors: true
+  notify: Restart Apache
+
+- name: Aktifkan VHost Keystone secara konsisten di semua node
+  ansible.builtin.command: a2ensite wsgi-keystone
+  register: keystone_vhost_enable
+  changed_when: true
+  notify: Restart Apache
+
+- name: Nonaktifkan site default Apache
+  ansible.builtin.file:
+    path: /etc/apache2/sites-enabled/000-default.conf
+    state: absent
+  notify: Restart Apache
+
+- name: Deploy admin-openrc untuk root
+  ansible.builtin.template:
+    src: admin-openrc.j2
+    dest: /root/admin-openrc
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Salin admin-openrc ke user init5
+  ansible.builtin.copy:
+    src: /root/admin-openrc
+    dest: /home/init5/admin-openrc
+    owner: init5
+    group: init5
+    mode: '0600'
+    remote_src: true
+
+- name: Jalankan bootstrap Keystone (Hanya di Controller-01)
+  ansible.builtin.include_tasks: bootstrap.yml
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Arsipkan fernet keys dari leader
+  ansible.builtin.archive:
+    path: /etc/keystone/fernet-keys
+    dest: /root/fernet-keys.tgz
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Arsipkan credential keys dari leader
+  ansible.builtin.archive:
+    path: /etc/keystone/credential-keys
+    dest: /root/credential-keys.tgz
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Ambil fernet keys dari leader
+  ansible.builtin.slurp:
+    src: /root/fernet-keys.tgz
+  register: fernet_archive_b64
+  delegate_to: "{{ groups['controllers'][0] }}"
+  run_once: true
+
+- name: Ambil credential keys dari leader
+  ansible.builtin.slurp:
+    src: /root/credential-keys.tgz
+  register: credential_archive_b64
+  delegate_to: "{{ groups['controllers'][0] }}"
+  run_once: true
+
+- name: Kirim fernet keys ke node lain
+  ansible.builtin.copy:
+    content: "{{ fernet_archive_b64.content | b64decode }}"
+    dest: /root/fernet-keys.tgz
+    mode: '0600'
+
+- name: Salin credential keys ke node ini
+  ansible.builtin.copy:
+    content: "{{ credential_archive_b64.content | b64decode }}"
+    dest: /root/credential-keys.tgz
+    mode: '0600'
+
+- name: Ekstrak fernet keys
+  ansible.builtin.unarchive:
+    src: /root/fernet-keys.tgz
+    dest: /etc/keystone/
+    remote_src: true
+    owner: keystone
+    group: keystone
+  notify: Restart Apache
+
+- name: Ekstrak credential keys
+  ansible.builtin.unarchive:
+    src: /root/credential-keys.tgz
+    dest: /etc/keystone/
+    remote_src: true
+    owner: keystone
+    group: keystone
+  notify: Restart Apache
+
+- name: Tambahkan www-data ke group keystone (untuk Apache WSGI)
+  ansible.builtin.user:
+    name: www-data
+    groups: keystone
+    append: true
+
+- name: Set permission direktori fernet keys
+  ansible.builtin.file:
+    path: /etc/keystone/fernet-keys
+    state: directory
+    owner: keystone
+    group: keystone
+    mode: "0750"
+  notify: Restart Apache
+
+- name: Set permission file fernet keys
+  ansible.builtin.file:
+    path: /etc/keystone/fernet-keys
+    owner: keystone
+    group: keystone
+    mode: "0640"
+    recurse: true
+  notify: Restart Apache
+
+- name: Set permission direktori credential keys
+  ansible.builtin.file:
+    path: /etc/keystone/credential-keys
+    state: directory
+    owner: keystone
+    group: keystone
+    mode: "0750"
+
+- name: Set permission file credential keys
+  ansible.builtin.file:
+    path: /etc/keystone/credential-keys
+    owner: keystone
+    group: keystone
+    mode: "0640"
+    recurse: true
+
+
+##### FILE: ./roles/keystone/templates/admin-openrc.j2
+----------------------------------------
+export OS_PROJECT_DOMAIN_NAME=Default
+export OS_USER_DOMAIN_NAME=Default
+export OS_PROJECT_NAME=admin
+export OS_USERNAME=admin
+export OS_PASSWORD={{ keystone_admin_password }}
+export OS_AUTH_URL=http://{{ keystone_vip }}:5000/v3
+export OS_IDENTITY_API_VERSION=3
+export OS_IMAGE_API_VERSION=2
+export OS_PLACEMENT_API_VERSION=1.0
+
+##### FILE: ./roles/keystone/templates/keystone-wsgi-wrapper.py.j2
+----------------------------------------
+#!/usr/bin/python3
+import sys
+
+# Pastikan oslo_config tidak membaca argumen Apache (yang berisi argumen httpd)
+sys.argv = ['keystone-wsgi-public']
+
+from keystone.server import wsgi as ks_wsgi
+
+# Inisialisasi aplikasi WSGI Keystone
+application = ks_wsgi.initialize_public_application()
+
+##### FILE: ./roles/keystone/templates/keystone.conf.j2
+----------------------------------------
+[DEFAULT]
+log_dir = /var/log/keystone
+debug = true
+
+[logger]
+handlers = stderr,file
+
+[database]
+connection = mysql+pymysql://{{ keystone_db_user }}:{{ keystone_db_password }}@{{ galera_vip }}/{{ keystone_db }}
+
+[token]
+provider = fernet
+
+##### FILE: ./roles/keystone/templates/ports.conf.j2
+----------------------------------------
+Listen {{ ansible_host }}:5000
+Listen {{ ansible_host }}:8778
+Servername {{ inventory_hostname }}
+
+##### FILE: ./roles/keystone/templates/wsgi-keystone.conf.j2
+----------------------------------------
+WSGIRestrictEmbedded On
+
+<VirtualHost {{ ansible_host }}:5000>
+    ServerName {{ inventory_hostname }}
+
+    WSGIDaemonProcess keystone-public user=keystone group=keystone processes=4 threads=1 display-name=%{GROUP}
+    WSGIProcessGroup keystone-public
+
+    # Jalankan di application group GLOBAL untuk hindari crash cryptography/eventlet
+    WSGIApplicationGroup %{GLOBAL}
+
+    # Import wrapper kita, bukan script distro langsung
+    WSGIImportScript /usr/local/bin/keystone-wsgi-public-wrapper \
+        process-group=keystone-public \
+        application-group=%{GLOBAL}
+
+    WSGIScriptAlias / /usr/local/bin/keystone-wsgi-public-wrapper
+
+    <Directory /usr/local/bin>
+        <IfVersion >= 2.4>
+            Require all granted
+        </IfVersion>
+        <IfVersion < 2.4>
+            Order allow,deny
+            Allow from all
+        </IfVersion>
+    </Directory>
+
+    ErrorLog /var/log/apache2/keystone_error.log
+    CustomLog /var/log/apache2/keystone_access.log combined
+</VirtualHost>
+
+##### FILE: ./roles/neutron/handlers/main.yml
+----------------------------------------
+---
+- name: Restart neutron-server
+  ansible.builtin.service:
+    name: neutron-server
+    state: restarted
+    enabled: yes
+
+- name: Restart neutron-ovn-metadata-agent
+  ansible.builtin.service:
+    name: neutron-ovn-metadata-agent
+    state: restarted
+    enabled: yes
+
+##### FILE: ./roles/neutron/tasks/compute.yml
+----------------------------------------
+---
+- name: Install paket Neutron untuk Compute
+  ansible.builtin.apt:
+    name:
+      - neutron-ovn-metadata-agent
+      - python3-neutron
+    state: present
+    update_cache: yes
+
+- name: Memastikan /etc/neutron ada (Compute)
+  ansible.builtin.file:
+    path: /etc/neutron
+    state: directory
+    owner: root
+    group: neutron
+    mode: "0750"
+
+- name: Deploy neutron.conf (Compute)
+  ansible.builtin.template:
+    src: neutron-compute.conf.j2
+    dest: /etc/neutron/neutron.conf
+    owner: root
+    group: neutron
+    mode: "0640"
+  notify: Restart neutron-ovn-metadata-agent
+
+- name: Deploy neutron_ovn_metadata_agent.ini
+  ansible.builtin.template:
+    src: neutron_ovn_metadata_agent.ini.j2
+    dest: /etc/neutron/neutron_ovn_metadata_agent.ini
+    owner: root
+    group: neutron
+    mode: "0640"
+  notify: Restart neutron-ovn-metadata-agent
+
+- name: Memastikan Neutron lock path ada (Compute)
+  ansible.builtin.file:
+    path: /var/lib/neutron/lock
+    state: directory
+    owner: neutron
+    group: neutron
+    mode: "0750"
+
+- name: Enable & start neutron-ovn-metadata-agent
+  ansible.builtin.service:
+    name: neutron-ovn-metadata-agent
+    state: started
+    enabled: yes
+
+##### FILE: ./roles/neutron/tasks/controller.yml
+----------------------------------------
+---
+- name: Install paket Neutron untuk Controller
+  ansible.builtin.apt:
+    name:
+      - neutron-server
+      - neutron-plugin-ml2
+      - python3-neutron
+    state: present
+    update_cache: yes
+
+- name: Memastikan /etc/neutron ada
+  ansible.builtin.file:
+    path: /etc/neutron
+    state: directory
+    owner: root
+    group: neutron
+    mode: "0750"
+
+- name: Memastikan /etc/neutron/plugins/ml2 ada
+  ansible.builtin.file:
+    path: /etc/neutron/plugins/ml2
+    state: directory
+    owner: root
+    group: neutron
+    mode: "0750"
+
+- name: Deploy neutron.conf (Controller)
+  ansible.builtin.template:
+    src: neutron-controller.conf.j2
+    dest: /etc/neutron/neutron.conf
+    owner: root
+    group: neutron
+    mode: "0640"
+  notify: Restart neutron-server
+
+- name: Deploy ml2_conf.ini
+  ansible.builtin.template:
+    src: ml2_conf.ini.j2
+    dest: /etc/neutron/plugins/ml2/ml2_conf.ini
+    owner: root
+    group: neutron
+    mode: "0640"
+  notify: Restart neutron-server
+
+- name: Symlink /etc/neutron/plugin.ini
+  ansible.builtin.file:
+    src: /etc/neutron/plugins/ml2/ml2_conf.ini
+    dest: /etc/neutron/plugin.ini
+    state: link
+
+- name: Memastikan Neutron lock path ada
+  ansible.builtin.file:
+    path: /var/lib/neutron/lock
+    state: directory
+    owner: neutron
+    group: neutron
+    mode: "0750"
+
+- name: Neutron DB sync (Hanya di Controller-01)
+  ansible.builtin.import_tasks: db-sync.yml
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Buat endpoint Neutron (Hanya di Controller-01)
+  ansible.builtin.import_tasks: endpoint.yml
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Enable & start neutron-server
+  ansible.builtin.service:
+    name: neutron-server
+    state: started
+    enabled: yes
+
+##### FILE: ./roles/neutron/tasks/db-sync.yml
+----------------------------------------
+---
+- name: Jalankan neutron-db-manage
+  ansible.builtin.command: >
+    su -s /bin/sh -c "neutron-db-manage
+    --config-file /etc/neutron/neutron.conf
+    --config-file /etc/neutron/plugins/ml2/ml2_conf.ini
+    upgrade head" neutron
+  args:
+    creates: /var/lib/neutron/.db_synced
+  become: true
+
+- name: Tandai Neutron DB synced
+  ansible.builtin.file:
+    path: /var/lib/neutron/.db_synced
+    state: touch
+    owner: neutron
+    group: neutron
+    mode: "0640"
+  become: true
+
+##### FILE: ./roles/neutron/tasks/endpoint.yml
+----------------------------------------
+---
+- name: Cek Neutron user
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack user show neutron
+  register: neutron_user_check
+  failed_when: false
+  changed_when: false
+  args:
+    executable: /bin/bash
+
+- name: Buat Neutron user (Jika tidak ada)
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack user create --domain Default --password password neutron
+  when: neutron_user_check.rc != 0
+  args:
+    executable: /bin/bash
+
+- name: Cek role Neutron user di service project
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack role assignment list --user neutron --project service -f value -c Role
+  register: neutron_role_check
+  failed_when: false
+  changed_when: false
+  args:
+    executable: /bin/bash
+
+- name: Berikan role admin ke Neutron user
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack role add --project service --user neutron admin
+  when: "'admin' not in neutron_role_check.stdout"
+  args:
+    executable: /bin/bash
+
+- name: Cek Neutron service
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack service show network
+  register: neutron_service_check
+  failed_when: false
+  changed_when: false
+  args:
+    executable: /bin/bash
+
+- name: Buat Neutron service (Jika tidak ada)
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack service create --name neutron --description "OpenStack Networking" network
+  when: neutron_service_check.rc != 0
+  args:
+    executable: /bin/bash
+
+- name: Cek endpoint Neutron
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service network -f value -c Interface
+  register: neutron_endpoints
+  failed_when: false
+  changed_when: false
+  args:
+    executable: /bin/bash
+
+- name: Buat Neutron public endpoint (Jika tidak ada)
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} \
+      network public http://{{ vip_address }}:9696
+  when: "'public' not in neutron_endpoints.stdout"
+  args:
+    executable: /bin/bash
+
+- name: Buat Neutron internal endpoint (Jika tidak ada)
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} \
+      network internal http://{{ vip_address }}:9696
+  when: "'internal' not in neutron_endpoints.stdout"
+  args:
+    executable: /bin/bash
+
+- name: Buat Neutron admin endpoint (Jika tidak ada)
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} \
+      network admin http://{{ vip_address }}:9696
+  when: "'admin' not in neutron_endpoints.stdout"
+  args:
+    executable: /bin/bash
+
+##### FILE: ./roles/neutron/tasks/main.yml
+----------------------------------------
+---
+- name: Konfigurasi Neutron di controller
+  ansible.builtin.import_tasks: controller.yml
+  when: "'controllers' in group_names"
+
+- name: Konfigurasi Neutron di compute
+  ansible.builtin.import_tasks: compute.yml
+  when: "'compute' in group_names"
+
+- name: Buat default network Neutron
+  import_tasks: network.yml
+  when:
+    - inventory_hostname in groups['controllers']
+    - neutron_auto_create_network | bool
+
+##### FILE: ./roles/neutron/tasks/network.yml
+----------------------------------------
+---
+- name: "Cek provider network {{ neutron_external_network_name }}"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack network show {{ neutron_external_network_name }}
+  args:
+    executable: /bin/bash
+  register: ext_net_check
+  failed_when: false
+  changed_when: false
+
+- name: "Buat provider network jika belum ada"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack network create {{ neutron_external_network_name }} \
+      --external \
+      --provider-network-type flat \
+      --provider-physical-network {{ ovn_physnet }}
+  args:
+    executable: /bin/bash
+  when: ext_net_check.rc != 0
+
+- name: "Cek tenant network {{ neutron_default_network_name }}"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack network show {{ neutron_default_network_name }}
+  args:
+    executable: /bin/bash
+  register: tenant_net_check
+  failed_when: false
+  changed_when: false
+
+- name: "Buat tenant network jika belum ada"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack network create {{ neutron_default_network_name }}
+  args:
+    executable: /bin/bash
+  when: tenant_net_check.rc != 0
+
+- name: "Cek subnet {{ neutron_default_subnet_name }}"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack subnet show {{ neutron_default_subnet_name }}
+  args:
+    executable: /bin/bash
+  register: subnet_check
+  failed_when: false
+  changed_when: false
+
+- name: "Buat subnet jika belum ada"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack subnet create {{ neutron_default_subnet_name }} \
+      --network {{ neutron_default_network_name }} \
+      --subnet-range {{ neutron_default_subnet_cidr }} \
+      --dhcp
+  args:
+    executable: /bin/bash
+  when: subnet_check.rc != 0
+
+- name: "Cek router {{ neutron_default_router_name }}"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack router show {{ neutron_default_router_name }}
+  args:
+    executable: /bin/bash
+  register: router_check
+  failed_when: false
+  changed_when: false
+
+- name: "Buat router jika belum ada"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack router create {{ neutron_default_router_name }}
+  args:
+    executable: /bin/bash
+  when: router_check.rc != 0
+
+- name: "Set external gateway router"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack router set {{ neutron_default_router_name }} \
+      --external-gateway {{ neutron_external_network_name }}
+  args:
+    executable: /bin/bash
+  register: set_gateway
+  failed_when: false
+  changed_when: "'No changes' not in set_gateway.stderr"
+
+- name: "Tambahkan subnet ke router"
+  shell: |
+    source {{ admin_openrc_path }}
+    openstack router add subnet {{ neutron_default_router_name }} {{ neutron_default_subnet_name }}
+  args:
+    executable: /bin/bash
+  register: add_subnet
+  failed_when: false
+  changed_when: "'already has interface' not in add_subnet.stderr"
+
+##### FILE: ./roles/neutron/templates/ml2_conf.ini.j2
+----------------------------------------
+[ml2]
+type_drivers = flat,vlan,geneve
+tenant_network_types = geneve
+mechanism_drivers = ovn
+extension_drivers = port_security
+path_mtu = 1384
+
+[ml2_type_flat]
+flat_networks = physnet1
+
+[ml2_type_geneve]
+vni_ranges = 1:65536
+max_header_size = 38
+
+[ovn]
+ovn_nb_connection = tcp:172.31.80.155:6641,tcp:172.31.80.135:6641,tcp:172.31.80.171:6641
+ovn_sb_connection = tcp:172.31.80.155:6642,tcp:172.31.80.135:6642,tcp:172.31.80.171:6642
+ovn_metadata_enabled = true
+
+##### FILE: ./roles/neutron/templates/neutron-compute.conf.j2
+----------------------------------------
+[DEFAULT]
+core_plugin = ml2
+transport_url = rabbit://{% for h in groups['controllers'] -%}openstack:{{ rabbitmq_password }}@{{ hostvars[h].ansible_host }}:5672{% if not loop.last %},{% endif %}{%- endfor %}/
+auth_strategy = keystone
+use_journal = true
+host = {{ inventory_hostname }}
+
+[oslo_concurrency]
+lock_path = /var/lib/neutron/lock
+disable_process_locking = False
+
+##### FILE: ./roles/neutron/templates/neutron-controller.conf.j2
+----------------------------------------
+[DEFAULT]
+core_plugin = ml2
+service_plugins = ovn-router
+transport_url = rabbit://{% for h in groups['controllers'] -%}openstack:{{ rabbitmq_password }}@{{ hostvars[h].ansible_host }}:5672{% if not loop.last %},{% endif %}{%- endfor %}/
+auth_strategy = keystone
+state_path = /var/lib/neutron
+lock_path = /var/lib/neutron/lock
+host = {{ inventory_hostname }}
+use_journal = true
+bind_host = {{ ansible_host }}
+bind_port = 9696
+report_interval = 30
+agent_down_time = 120
+debug = true
+notify_nova_on_port_status_changes = true
+notify_nova_on_port_data_changes = true
+
+[ovn]
+ovn_nb_connection = {{ ovn_nb_remotes }}
+ovn_sb_connection = {{ ovn_sb_remotes }}
+ovn_l3_scheduler = leastloaded
+
+[ovs]
+ovsdb_connection = tcp:{{ ansible_host }}:6640
+
+[api]
+auth_strategy = keystone
+
+[database]
+connection = mysql+pymysql://neutron:password@{{ galera_vip }}/neutron
+
+[keystone_authtoken]
+www_authenticate_uri = http://{{ keystone_vip }}:5000
+auth_url = http://{{ keystone_vip }}:5000
+memcached_servers = controller-01:11211,controller-02:11211,controller-03:11211
+auth_type = password
+project_domain_name = Default
+user_domain_name = Default
+project_name = service
+username = neutron
+password = password
+interface = public
+region_name = {{ keystone_region }}
+
+[nova]
+auth_url = http://{{ keystone_vip }}:5000
+auth_type = password
+project_domain_name = Default
+user_domain_name = Default
+region_name = {{ keystone_region }}
+project_name = service
+username = nova
+password = password
+
+[oslo_concurrency]
+lock_path = /var/lib/neutron/lock
+disable_process_locking = False
+
+##### FILE: ./roles/neutron/templates/neutron_ovn_metadata_agent.ini.j2
+----------------------------------------
+[DEFAULT]
+debug = true
+nova_metadata_host = {{ vip_address }}
+nova_metadata_port = 8775
+metadata_proxy_shared_secret = password
+metadata_workers = 4
+
+[ovn]
+ovn_sb_connection = {{ ovn_sb_remotes_controller }}
+
+[ovs]
+ovsdb_connection = unix:/var/run/openvswitch/db.sock
+
+##### FILE: ./roles/nova/handlers/main.yml
+----------------------------------------
+---
+- name: Restart nova controller services
+  service:
+    name: "{{ item }}"
+    state: restarted
+    enabled: yes
+  loop:
+    - nova-api
+    - nova-scheduler
+    - nova-conductor
+    - nova-novncproxy
+
+- name: Restart nova compute service
+  service:
+    name: nova-compute
+    state: restarted
+    enabled: yes
+
+##### FILE: ./roles/nova/tasks/compute.yml
+----------------------------------------
+---
+- name: Install paket Nova untuk Compute
+  apt:
+    name:
+      - nova-compute
+      - libvirt-daemon-system
+      - libvirt-clients
+      - qemu-kvm
+    state: present
+    update_cache: yes
+
+- name: Memastikan libvirt service enabled
+  systemd:
+    name: libvirtd
+    enabled: yes
+    state: started
+
+- name: Deploy konfigurasi nova-compute
+  template:
+    src: nova-compute.conf.j2
+    dest: /etc/nova/nova.conf
+    owner: nova
+    group: nova
+    mode: 0640
+  notify:
+    - Restart nova compute service
+
+##### FILE: ./roles/nova/tasks/controller.yml
+----------------------------------------
+---
+- name: Install paket Nova untuk Controller
+  apt:
+    name:
+      - nova-api
+      - nova-scheduler
+      - nova-conductor
+      - nova-novncproxy
+    state: present
+    update_cache: yes
+
+- name: Memastikan /etc/nova ada
+  file:
+    path: /etc/nova
+    state: directory
+    owner: nova
+    group: nova
+    mode: 0755
+
+- name: Deploy konfigurasi nova-controller
+  template:
+    src: nova-controller.conf.j2
+    dest: /etc/nova/nova.conf
+    owner: nova
+    group: nova
+    mode: 0640
+  notify: Restart nova controller services
+
+- name: Nova DB sync
+  import_tasks: db-sync.yml
+  when: inventory_hostname == groups['controllers'][0]
+
+##### FILE: ./roles/nova/tasks/db-sync.yml
+----------------------------------------
+---
+- block:
+
+    - name: Memastikan database Nova ada
+      community.mysql.mysql_db:
+        name: "{{ item }}"
+        state: present
+        encoding: utf8
+        collation: utf8_general_ci
+        login_user: root
+        login_password: "{{ mysql_root_password }}"
+        login_unix_socket: /run/mysqld/mysqld.sock
+      loop:
+        - nova
+        - nova_api
+        - nova_cell0
+
+    - name: Memastikan nova user '%' aksesnya benar
+      community.mysql.mysql_user:
+        name: nova
+        host: "%"
+        password: "{{ nova_db_password }}"
+        priv:
+          "nova.*": "ALL"
+          "nova_api.*": "ALL"
+          "nova_cell0.*": "ALL"
+        state: present
+        append_privs: yes
+        login_user: root
+        login_password: "{{ mysql_root_password }}"
+        login_unix_socket: /run/mysqld/mysqld.sock
+
+    - name: Memastikan nova user untuk localhost
+      community.mysql.mysql_user:
+        name: nova
+        host: "localhost"
+        password: "{{ nova_db_password }}"
+        priv:
+          "nova.*": "ALL"
+          "nova_api.*": "ALL"
+          "nova_cell0.*": "ALL"
+        state: present
+        append_privs: yes
+        login_user: root
+        login_password: "{{ mysql_root_password }}"
+        login_unix_socket: /run/mysqld/mysqld.sock
+
+    - name: Flush privileges
+      community.mysql.mysql_query:
+        query: "FLUSH PRIVILEGES;"
+        login_user: root
+        login_password: "{{ mysql_root_password }}"
+        login_unix_socket: /run/mysqld/mysqld.sock
+
+  when: inventory_hostname == groups['controllers'][0]
+
+# Nova DB Sync (Hanya di Controller-01)
+
+- name: Sync nova API DB
+  command: nova-manage api_db sync
+  become: yes
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- name: Map cell0
+  command: nova-manage cell_v2 map_cell0
+  become: yes
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+  register: mapcell
+  failed_when: false
+
+- debug:
+    var: mapcell.stdout_lines
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- name: Buat cell1 (Jika tidak ada)
+  command: nova-manage cell_v2 create_cell --name cell1
+  become: yes
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+  failed_when: false
+
+- name: Sync main nova DB (cell DB)
+  command: nova-manage db sync
+  become: yes
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- name: Discover nova compute hosts (cell_v2)
+  command: nova-manage cell_v2 discover_hosts --verbose
+  become: yes
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+##### FILE: ./roles/nova/tasks/endpoint.yml
+----------------------------------------
+---
+- name: Cek Nova user ada
+  shell: |
+    source /root/admin-openrc
+    openstack user show nova
+  register: nova_user_check
+  failed_when: false
+  changed_when: false
+  args:
+    executable: /bin/bash
+
+- name: Buat Nova user (Jika tidak ada)
+  shell: |
+    source /root/admin-openrc
+    openstack user create --domain Default --password "{{ nova_keystone_password }}" nova
+  when: nova_user_check.rc != 0
+  args:
+    executable: /bin/bash
+
+- name: Cek role Nova user di service project
+  shell: |
+    source /root/admin-openrc
+    openstack role assignment list --user nova --project service -f value -c Role
+  register: nova_role_check
+  failed_when: false
+  changed_when: false
+  args:
+    executable: /bin/bash
+
+- name: Berikan role admin ke Nova user
+  shell: |
+    source /root/admin-openrc
+    openstack role add --project service --user nova admin
+  when: "'admin' not in nova_role_check.stdout"
+  args:
+    executable: /bin/bash
+
+- name: Cek Nova service
+  shell: |
+    source /root/admin-openrc
+    openstack service show compute
+  register: nova_service_check
+  failed_when: false
+  changed_when: false
+  args:
+    executable: /bin/bash
+
+- name: Buat Nova service (Jika tidak ada)
+  shell: |
+    source /root/admin-openrc
+    openstack service create --name nova --description "OpenStack Compute" compute
+  when: nova_service_check.rc != 0
+  args:
+    executable: /bin/bash
+
+- name: Cek Nova endpoints
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service compute -f value -c Interface
+  register: nova_endpoints
+  failed_when: false
+  changed_when: false
+  args:
+    executable: /bin/bash
+
+- name: Buat Nova public endpoint (Jika tidak ada)
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} compute public http://{{ vip_address }}:8774/v2.1
+  when: "'public' not in nova_endpoints.stdout"
+  args:
+    executable: /bin/bash
+
+- name: Buat Nova internal endpoint (Jika tidak ada)
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} compute internal http://{{ vip_address }}:8774/v2.1
+  when: "'internal' not in nova_endpoints.stdout"
+  args:
+    executable: /bin/bash
+
+- name: Buat Nova admin endpoint (Jika tidak ada)
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} compute admin http://{{ vip_address }}:8774/v2.1
+  when: "'admin' not in nova_endpoints.stdout"
+  args:
+    executable: /bin/bash
+
+##### FILE: ./roles/nova/tasks/main.yml
+----------------------------------------
+---
+- name: Jalankan konfigurasi Nova di node Controller
+  import_tasks: controller.yml
+  when: inventory_hostname in groups['controllers']
+
+- name: Registrasi Nova service dan endpoint (Hanya di Controller-01)
+  import_tasks: endpoint.yml
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Jalankan konfigurasi Nova di node Compute
+  import_tasks: compute.yml
+  when: inventory_hostname in groups['compute']
+
+##### FILE: ./roles/nova/templates/nova-compute.conf.j2
+----------------------------------------
+[DEFAULT]
+transport_url = rabbit://openstack:password@controller-01:5672,openstack:password@controller-02:5672,openstack:password@controller-03:5672/
+use_neutron = true
+firewall_driver = nova.virt.firewall.NoopFirewallDriver
+state_path = /var/lib/nova
+compute_driver = libvirt.LibvirtDriver
+my_ip = {{ ansible_host }}
+
+[api]
+auth_url = http://vip.internal:5000/v3
+auth_strategy = keystone
+metadata_listen = 0.0.0.0
+metadata_listen_port = 8775
+
+[keystone_authtoken]
+www_authenticate_uri = http://vip.internal:5000/
+auth_url = http://vip.internal:5000/v3
+memcached_servers = controller-01:11211,controller-02:11211,controller-03:11211
+auth_type = password
+project_domain_name = Default
+user_domain_name = Default
+project_name = service
+username = nova
+password = password
+
+[vnc]
+enabled = true
+server_listen = 0.0.0.0
+server_proxyclient_address = {{ ansible_host }}
+novncproxy_base_url = http://vip.external:6080/vnc_auto.html
+
+[glance]
+api_servers = http://controller-01:9292,http://controller-02:9292,http://controller-03:9292
+
+[oslo_messaging_rabbit]
+rabbit_quorum_queue = true
+rabbit_ha_queues = false
+heartbeat_rate = 2
+heartbeat_timeout_threshold = 60
+rabbit_retry_interval = 1
+rabbit_interval_max = 30
+kombu_reconnect_delay = 1.0
+socket_timeout = 30
+
+[libvirt]
+virt_type = kvm
+connection_uri = qemu:///system
+
+[os_vif_ovs]
+ovsdb_connection = unix:/var/run/openvswitch/db.sock
+
+[neutron]
+url = http://vip.internal:9696
+auth_url = http://vip.internal:5000/v3
+auth_type = password
+project_domain_name = Default
+user_domain_name = Default
+region_name = RegionOne
+project_name = service
+username = neutron
+password = password
+service_metadata_proxy = true
+metadata_proxy_shared_secret = password
+
+[placement]
+region_name = RegionOne
+project_domain_name = Default
+project_name = service
+auth_type = password
+user_domain_name = Default
+auth_url = http://vip.internal:5000/v3
+username = placement
+password = password
+endpoint_override = http://vip.internal:8778
+
+##### FILE: ./roles/nova/templates/nova-controller.conf.j2
+----------------------------------------
+[DEFAULT]
+transport_url = rabbit://openstack:password@controller-01:5672,openstack:password@controller-02:5672,openstack:password@controller-03:5672/
+use_neutron = true
+firewall_driver = nova.virt.firewall.NoopFirewallDriver
+state_path = /var/lib/nova
+compute_driver = libvirt.LibvirtDriver
+my_ip = {{ ansible_host }}
+host = {{ inventory_hostname }}
+osapi_compute_listen = {{ ansible_host }}
+
+[api_database]
+connection = mysql+pymysql://nova:password@vip.internal/nova_api
+
+[database]
+connection = mysql+pymysql://nova:password@vip.internal/nova
+
+[api]
+auth_strategy = keystone
+metadata_listen = 0.0.0.0
+metadata_listen_port = 8775
+workers = 1
+
+[keystone_authtoken]
+auth_url = http://vip.internal:5000/v3
+memcached_servers = controller-01:11211,controller-02:11211,controller-03:11211
+auth_type = password
+project_domain_name = Default
+user_domain_name = Default
+project_name = service
+username = nova
+password = password
+www_authenticate_uri = http://vip.internal:5000
+interface = public
+region_name = RegionOne
+
+[vnc]
+enabled = true
+server_listen = {{ ansible_host }}
+server_proxyclient_address = {{ ansible_host }}
+novncproxy_port = 6080
+novncproxy_host = {{ ansible_host }}
+
+[glance]
+api_servers = http://controller-01:9292,http://controller-02:9292,http://controller-03:9292
+
+[oslo_concurrency]
+lock_path = /var/lib/nova/tmp
+
+[placement]
+region_name = RegionOne
+project_domain_name = Default
+project_name = service
+auth_type = password
+user_domain_name = Default
+auth_url = http://vip.internal:5000/v3
+username = placement
+password = password
+
+[neutron]
+auth_url = http://vip.internal:5000
+auth_type = password
+project_domain_name = Default
+user_domain_name = Default
+region_name = RegionOne
+project_name = service
+username = neutron
+password = password
+service_metadata_proxy = true
+metadata_proxy_shared_secret = password
+
+[libvirt]
+virt_type = kvm
+connection_uri = qemu:///system
+
+[oslo_messaging_rabbit]
+rabbit_quorum_queue = true
+rabbit_ha_queues = false
+heartbeat_rate = 2
+heartbeat_timeout_threshold = 60
+rabbit_retry_interval = 1
+rabbit_interval_max = 30
+kombu_reconnect_delay = 1.0
+socket_timeout = 30
+rabbit_transient_quorum_queue = true
+rabbit_quorum_delivery_limit = 1
+rabbit_quorum_max_memory_length = 0
+
+##### FILE: ./roles/ovs-ovn/handlers/main.yml
+----------------------------------------
+---
+- name: Menerapkan konfigurasi penyesuaian netplan
+  ansible.builtin.shell: |
+    set -e
+    netplan generate
+    netplan apply
+  listen: Apply netplan
+  notify: Tunggu reconnect
+
+- name: Tunggu reconnect
+  ansible.builtin.wait_for_connection:
+    delay: 5
+    timeout: 120
+
+- name: Hindari restart ovn-central meta service agar tidak mengganggu bootstrap via ovn-ctl
+  ansible.builtin.systemd:
+    name: ovn-central
+    state: stopped
+    enabled: false
+  when: configure_ovn_central | default(false) | bool
+
+- name: Restart ovn-controller
+  service:
+    name: ovn-controller
+    state: restarted
+
+- name: Restart ovn-host
+  ansible.builtin.systemd:
+    name: ovn-host
+    state: restarted
+    enabled: true
+  when: ovn_install_host | default(true) | bool
+
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: yes
+
+##### FILE: ./roles/ovs-ovn/tasks/bootstrap.yml
+----------------------------------------
+---
+- name: Tentukan peran node (leader/follower) dan apakah force rebootstrap
+  ansible.builtin.set_fact:
+    ovn_is_leader: "{{ ovn_role | default('follower') == 'leader' }}"
+    ovn_force_rebootstrap_bool: "{{ (ovn_force_rebootstrap | default(false)) | bool }}"
+
+- name: Hentikan layanan OVN sebelum bootstrap/join
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+  loop:
+    - ovn-northd
+    - ovn-ovsdb-server-nb
+    - ovn-ovsdb-server-sb
+  ignore_errors: true
+
+- name: Hapus DB OVN lama jika force rebootstrap aktif
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /var/lib/ovn/ovnnb_db.db
+    - /var/lib/ovn/ovnsb_db.db
+  when: ovn_force_rebootstrap_bool
+
+- name: Buat cluster Northbound (Leader)
+  command: >
+    ovsdb-tool create-cluster
+    /var/lib/ovn/ovnnb_db.db
+    /usr/share/ovn/ovn-nb.ovsschema
+    tcp:{{ ovn_local_ip }}:{{ ovn_nb_cluster_port }}
+  when: ovn_role == "leader" and ovn_force_rebootstrap | bool
+
+- name: Buat cluster Southbound (Leader)
+  command: >
+    ovsdb-tool create-cluster
+    /var/lib/ovn/ovnsb_db.db
+    /usr/share/ovn/ovn-sb.ovsschema
+    tcp:{{ ovn_local_ip }}:{{ ovn_sb_cluster_port }}
+  when: ovn_role == "leader" and ovn_force_rebootstrap | bool
+
+- name: Join Northbound (Followers)
+  command: >
+    ovsdb-tool join-cluster
+    /var/lib/ovn/ovnnb_db.db
+    OVN_Northbound
+    tcp:{{ ovn_local_ip }}:{{ ovn_nb_cluster_port }}
+    tcp:{{ hostvars[groups['controllers'][0]].ovn_local_ip }}:{{ ovn_nb_cluster_port }}
+  when: ovn_role != "leader" and ovn_force_rebootstrap | bool
+
+- name: Join Southbound (Followers)
+  command: >
+    ovsdb-tool join-cluster
+    /var/lib/ovn/ovnsb_db.db
+    OVN_Southbound
+    tcp:{{ ovn_local_ip }}:{{ ovn_sb_cluster_port }}
+    tcp:{{ hostvars[groups['controllers'][0]].ovn_local_ip }}:{{ ovn_sb_cluster_port }}
+  when: ovn_role != "leader" and ovn_force_rebootstrap | bool
+
+##### FILE: ./roles/ovs-ovn/tasks/main.yml
+----------------------------------------
+---
+- name: Install paket OVS
+  apt:
+    name: openvswitch-switch
+    state: present
+    update_cache: yes
+
+- name: Install ovn-host
+  apt:
+    name: ovn-host
+    state: present
+  when: ovn_install_host | default(true) | bool
+
+- name: Install ovn-central
+  apt:
+    name: ovn-central
+    state: present
+  when: ovn_install_central | default(true) | bool
+
+#- name: Deploy /etc/default/ovn-host
+#  template:
+#    src: ovn-host.defaults.j2
+#    dest: /etc/default/ovn-host
+#    owner: root
+#    group: root
+#    mode: '0644'
+#  when:
+#    - ovn_install_host | default(true) | bool
+#  notify: Restart ovn-controller
+
+- name: Deploy /etc/default/ovn-central (Hanya Controller)
+  template:
+    src: ovn-central.defaults.j2
+    dest: /etc/default/ovn-central
+    owner: root
+    group: root
+    mode: '0644'
+  when:
+    - inventory_hostname in groups['controllers']
+    - configure_ovn_central | bool
+  notify: Reload systemd
+
+- name: Buat direktori drop-in untuk unit OVN DB agar systemd membaca
+  file:
+    path: "/etc/systemd/system/{{ item }}.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - ovn-ovsdb-server-nb.service
+    - ovn-ovsdb-server-sb.service
+
+- name: Tambahkan drop-in EnvironmentFile ke unit ovn-ovsdb-server
+  copy:
+    dest: "/etc/systemd/system/{{ item }}.d/10-env.conf"
+    content: |
+      [Service]
+      EnvironmentFile=-/etc/default/ovn-central
+  loop:
+    - ovn-ovsdb-server-nb.service
+    - ovn-ovsdb-server-sb.service
+
+- name: Reload systemd daemon
+  systemd:
+    daemon_reload: true
+
+- name: Set encapsulation geneve + IP internal (Hanya Compute)
+  command: >
+    ovs-vsctl set open . external-ids:ovn-encap-type=geneve external-ids:ovn-encap-ip="{{ ovn_local_ip }}"
+  changed_when: false
+  when:
+    - inventory_hostname in groups['compute']
+    - ovn_install_host | default(true) | bool
+
+- name: Setup network bridge
+  setup:
+    gather_subset: [network]
+
+- name: Gagal jika external iface tidak ditemukan
+  assert:
+    that: external_iface in ansible_facts['interfaces']
+    fail_msg: "Interface {{ external_iface }} tidak ditemukan di host ini."
+
+- name: Ambil MAC address {{ external_iface }}
+  set_fact:
+    ext_mac: "{{ hostvars[inventory_hostname]['ansible_' + external_iface]['macaddress'] | default('') }}"
+
+- name: Pastikan dapat MAC {{ external_iface }}
+  assert:
+    that: ext_mac | length > 0
+    fail_msg: "MAC {{ external_iface }} tidak terdeteksi."
+
+- name: Deploy netplan untuk OVS bridge
+  template:
+    src: netplan-90-br-ex.yaml.j2
+    dest: /etc/netplan/90-br-ex.yaml
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Apply netplan
+
+- name: Memastikan bridge ada
+  command: "ovs-vsctl br-exists {{ external_bridge }}"
+  register: br_exists
+  failed_when: br_exists.rc not in [0,2]
+  changed_when: false
+
+- name: Buat bridge (Jika tidak ada)
+  command: "ovs-vsctl add-br {{ external_bridge }}"
+  when: br_exists.rc == 2
+
+- name: Memastikan port {{ external_iface }} ada di bridge
+  shell: |
+    set -e
+    if ! ovs-vsctl list-ports {{ external_bridge }} | grep -w {{ external_iface }} >/dev/null 2>&1; then
+      ovs-vsctl add-port {{ external_bridge }} {{ external_iface }}
+      echo changed
+    fi
+  register: add_port_result
+  changed_when: add_port_result.stdout | default('') | trim == 'changed'
+
+- name: Set bridge MAC = {{ external_iface }} MAC
+  shell: |
+    set -e
+    CUR=$(ovs-vsctl get bridge {{ external_bridge }} other-config:hwaddr 2>/dev/null | tr -d '"')
+    if [ "$CUR" != "{{ ext_mac }}" ]; then
+      ovs-vsctl set bridge {{ external_bridge }} other-config:hwaddr={{ ext_mac }}
+      echo changed
+    fi
+  register: set_mac_result
+  changed_when: set_mac_result.stdout | default('') | trim == 'changed'
+
+- name: Enable & start OVS
+  systemd:
+    name: openvswitch-switch
+    state: started
+    enabled: true
+
+- name: Enable & start OVN host
+  systemd:
+    name: ovn-host
+    state: started
+    enabled: true
+  when: ovn_install_host | default(true) | bool
+
+- name: Set external_ids pada controller agar muncul sebagai OVN chassis
+  command: >
+    ovs-vsctl set open . 
+      external-ids:system-id="{{ inventory_hostname }}"
+      external-ids:hostname="{{ inventory_hostname }}"
+      external-ids:ovn-encap-type=geneve
+      external-ids:ovn-encap-ip="{{ ovn_local_ip }}"
+      external-ids:ovn-remote="{{ ovn_sb_remotes_controller }}"
+      external-ids:ovn-bridge-mappings="{{ ovn_physnet }}:{{ external_bridge }}"
+  when:
+    - inventory_hostname in groups['controllers']
+    - ovn_install_host | default(true) | bool
+  changed_when: false
+
+- name: Pastikan direktori state/log OVN ada
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /var/lib/ovn
+    - /var/log/ovn
+    - /var/run/ovn
+
+- name: Validasi variabel Cluster OVN
+  assert:
+    that:
+      - ovn_cluster_ips is defined
+      - ovn_nb_remotes is defined
+      - ovn_sb_remotes is defined
+    fail_msg: "ovn_cluster_ips atau remotes tidak didefinisikan dengan benar"
+  when: configure_ovn_central | default(false) | bool
+
+- name: Bootstrap/join OVN RAFT Cluster
+  import_tasks: bootstrap.yml
+  when:
+    - inventory_hostname in groups['controllers']
+    - configure_ovn_central | default(true) | bool
+
+- name: Start ovn-ovsdb-server services
+  systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - ovn-ovsdb-server-nb
+    - ovn-ovsdb-server-sb
+
+- name: Tunggu socket ovnnb_db.ctl
+  wait_for:
+    path: /var/run/ovn/ovnnb_db.ctl
+    state: present
+    timeout: 60
+
+- name: Tunggu socket ovnsb_db.ctl
+  wait_for:
+    path: /var/run/ovn/ovnsb_db.ctl
+    state: present
+    timeout: 60
+
+- name: Start ovn-northd
+  systemd:
+    name: ovn-northd
+    state: started
+    enabled: true
+
+- import_tasks: ovn-gateway.yml
+  when:
+    - inventory_hostname in groups['controllers']
+    - ovn_is_gateway | bool
+
+- name: OVN Cluster status
+  shell: |
+    echo "=== NB ==="
+    ovn-appctl -t /var/run/ovn/ovnnb_db.ctl cluster/status OVN_Northbound || true
+    echo "=== SB ==="
+    ovn-appctl -t /var/run/ovn/ovnsb_db.ctl cluster/status OVN_Southbound || true
+  register: ovn_status
+  changed_when: false
+  failed_when: false
+
+- name: Debug status output
+  debug:
+    var: ovn_status.stdout_lines
+
+##### FILE: ./roles/ovs-ovn/tasks/ovn-gateway.yml
+----------------------------------------
+---
+- name: Tandai chassis sebagai OVN Gateway
+  command: >
+    ovs-vsctl set open . external-ids:ovn-cms-options="enable-chassis-as-gw"
+  when:
+    - inventory_hostname in groups['controllers']
+    - ovn_is_gateway | default(false) | bool
+
+- name: Set bridge mappings di chassis Controller
+  command: >
+    ovs-vsctl set open . external-ids:ovn-bridge-mappings="{{ ovn_physnet }}:{{ external_bridge }}"
+  when:
+    - inventory_hostname in groups['controllers']
+    - ovn_is_gateway | default(false) | bool
+
+##### FILE: ./roles/ovs-ovn/templates/netplan-90-br-ex.yaml.j2
+----------------------------------------
+# Perubahaan netplan setelah install OVS
+network:
+  version: 2
+  renderer: networkd
+
+  ethernets:
+    {{ mgmt_iface }}:
+      dhcp4: true
+    {{ external_iface }}:
+      dhcp4: false
+      match:
+        macaddress: "{{ ext_mac }}"
+      set-name: "{{ external_iface }}"
+
+  bridges:
+    {{ external_bridge }}:
+      interfaces: [{{ external_iface }}]
+      macaddress: "{{ ext_mac }}"
+      dhcp4: true
+      parameters:
+        stp: false
+      openvswitch: {}
+
+##### FILE: ./roles/ovs-ovn/templates/ovn-central.defaults.j2
+----------------------------------------
+# Konfigurasi /etc/default/ovn-central
+OVN_CTL_OPTS="\
+--db-nb-create-insecure-remote=yes \
+--db-sb-create-insecure-remote=yes \
+--db-nb-addr={{ ovn_local_ip }} \
+--db-nb-port={{ ovn_nb_port }} \
+--db-sb-addr={{ ovn_local_ip }} \
+--db-sb-port={{ ovn_sb_port }} \
+--db-nb-cluster-local-addr=tcp:{{ ovn_local_ip }}:{{ ovn_nb_cluster_port }} \
+--db-sb-cluster-local-addr=tcp:{{ ovn_local_ip }}:{{ ovn_sb_cluster_port }} \
+--db-nb-cluster-remote-addr={{ ovn_cluster_ips | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ ovn_nb_cluster_port) | join(',') }} \
+--db-sb-cluster-remote-addr={{ ovn_cluster_ips | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ ovn_sb_cluster_port) | join(',') }}"
+
+OVN_NORTHD_OPTS="\
+--ovn-northd-nb-db={{ ovn_cluster_ips | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ ovn_nb_port) | join(',') }} \
+--ovn-northd-sb-db={{ ovn_cluster_ips | map('regex_replace', '^(.*)$', 'tcp:\\1:' ~ ovn_sb_port) | join(',') }}"
+
+##### FILE: ./roles/ovs-ovn/templates/ovn-host.defaults.j2
+----------------------------------------
+#OVN_CTL_OPTS="--ovn-remote=unix:/var/run/openvswitch/db.sock"
+
+##### FILE: ./roles/placement/handlers/main.yml
+----------------------------------------
+---
+- name: Restart apache2
+  ansible.builtin.service:
+    name: apache2
+    state: restarted
+  become: yes
+
+##### FILE: ./roles/placement/tasks/controller.yml
+----------------------------------------
+---
+- name: Install paket Placement API
+  ansible.builtin.apt:
+    name:
+      - placement-api
+      - python3-placement
+    state: present
+    update_cache: yes
+  become: yes
+
+- name: Pastikan direktori /etc/placement ada
+  ansible.builtin.file:
+    path: /etc/placement
+    state: directory
+    owner: placement
+    group: placement
+    mode: "0750"
+  become: yes
+
+- name: Deploy placement.conf
+  ansible.builtin.template:
+    src: placement.conf.j2
+    dest: /etc/placement/placement.conf
+    owner: placement
+    group: placement
+    mode: "0640"
+  notify: Restart apache2
+  become: yes
+
+- name: Deploy Apache site untuk placement-api
+  ansible.builtin.template:
+    src: placement-api.conf.j2
+    dest: /etc/apache2/sites-available/placement-api.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart apache2
+  become: yes
+
+- name: Enable site placement-api di Apache
+  ansible.builtin.command:
+    cmd: a2ensite placement-api
+  args:
+    creates: /etc/apache2/sites-enabled/placement-api.conf
+  notify: Restart apache2
+  become: yes
+
+- name: Placement DB sync (Hanya sekali di Controller-01)
+  ansible.builtin.command:
+    cmd: placement-manage db sync
+  become: yes
+  when: inventory_hostname == groups['controllers'][0]
+  notify: Restart apache2
+
+##### FILE: ./roles/placement/tasks/endpoint.yml
+----------------------------------------
+---
+- name: Cek Placement user
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack user show placement
+  register: placement_user_check
+  failed_when: false
+  changed_when: false
+  args:
+    executable: /bin/bash
+
+- name: Buat Placement user (Jika tidak ada)
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack user create --domain Default --password {{ placement_keystone_password }} placement
+  when: placement_user_check.rc != 0
+  args:
+    executable: /bin/bash
+
+- name: Berikan role admin untuk Placement user di project service
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack role add --project service --user placement admin
+  args:
+    executable: /bin/bash
+
+- name: Cek Placement service
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack service show placement
+  register: placement_service_check
+  failed_when: false
+  changed_when: false
+  args:
+    executable: /bin/bash
+
+- name: Buat Placement service (Jika tidak ada)
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack service create --name placement --description "Placement API" placement
+  when: placement_service_check.rc != 0
+  args:
+    executable: /bin/bash
+
+- name: Cek endpoint Placement
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service placement -f value -c Interface
+  register: placement_endpoints
+  failed_when: false
+  changed_when: false
+  args:
+    executable: /bin/bash
+
+- name: Buat Placement public endpoint (Jika tidak ada)
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} placement public http://{{ vip_address }}:8778
+  when: "'public' not in placement_endpoints.stdout"
+  args:
+    executable: /bin/bash
+
+- name: Buat Placement internal endpoint (Jika tidak ada)
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} placement internal http://{{ vip_address }}:8778
+  when: "'internal' not in placement_endpoints.stdout"
+  args:
+    executable: /bin/bash
+
+- name: Buat Placement admin endpoint (Jika tidak ada)
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region {{ keystone_region }} placement admin http://{{ vip_address }}:8778
+  when: "'admin' not in placement_endpoints.stdout"
+  args:
+    executable: /bin/bash
+
+##### FILE: ./roles/placement/tasks/main.yml
+----------------------------------------
+---
+- name: Tunggu Keystone via VIP benar-benar siap
+  ansible.builtin.wait_for:
+    host: "{{ keystone_vip }}"
+    port: 5000
+    timeout: 120
+    delay: 2
+    state: started
+
+- name: Jalankan konfigurasi Placement di semua Controller
+  import_tasks: controller.yml
+  when: inventory_hostname in groups['controllers']
+
+- name: Registrasi Placement service + endpoint (Hanya di Controller-01)
+  import_tasks: endpoint.yml
+  when: inventory_hostname == groups['controllers'][0]
+
+##### FILE: ./roles/placement/templates/placement-api.conf.j2
+----------------------------------------
+<VirtualHost {{ ansible_host }}:8778>
+    WSGIDaemonProcess placement processes=3 threads=1 user=placement group=placement display-name=%{GROUP}
+    WSGIProcessGroup placement
+    WSGIScriptAlias / /usr/bin/placement-api
+
+    ErrorLog /var/log/apache2/placement_error.log
+    CustomLog /var/log/apache2/placement_access.log combined
+
+    <Directory /usr/bin>
+        Require all granted
+    </Directory>
+</VirtualHost>
+
+##### FILE: ./roles/placement/templates/placement.conf.j2
+----------------------------------------
+[placement_database]
+connection = mysql+pymysql://{{ placement_db_user }}:{{ placement_db_password }}@{{ galera_vip }}/{{ placement_db }}
+
+[api]
+auth_strategy = keystone
+
+[keystone_authtoken]
+auth_url = http://{{ keystone_vip }}:5000/v3
+www_authenticate_uri = http://{{ keystone_vip }}:5000
+memcached_servers = {{ groups['controllers'] | map('regex_replace', '^(.*)$', '\\1:11211') | join(',') }}
+auth_type = password
+project_domain_name = Default
+user_domain_name = Default
+project_name = service
+username = placement
+password = {{ placement_keystone_password }}
+region_name = {{ keystone_region }}
+
+[oslo_middleware]
+enable_proxy_headers_parsing = True
+
+##### FILE: ./roles/portsecurity/tasks/main.yml
+----------------------------------------
+---
+- name: Reset list port
+  set_fact:
+    controller_ports: []
+
+- name: Ambil semua server di project Training (JSON biar gampang di-parse)
+  shell: |
+    source /home/{{ baremetal_user }}/admin-openrc
+    openstack server list --project "{{ training_project_name }}" -f json
+  register: training_servers
+  changed_when: false
+  delegate_to: "{{ baremetal_controller }}"
+  args:
+    executable: /bin/bash
+
+- name: Parse Training servers JSON
+  set_fact:
+    training_servers_parsed: "{{ training_servers.stdout | from_json }}"
+
+- name: Bangun mapping nama -> ID untuk controller instances
+  set_fact:
+    controller_server_ids: >-
+      {{
+        controller_server_ids | default({}) |
+        combine({
+          item: (
+            training_servers_parsed
+            | selectattr('Name', 'equalto', item)
+            | map(attribute='ID')
+            | list
+            | first
+          )
+        })
+      }}
+  loop: "{{ controller_instances }}"
+  when: >
+    (training_servers_parsed
+      | selectattr('Name', 'equalto', item)
+      | list
+      | length) > 0
+
+- name: Debug ID server Controller
+  debug:
+    var: controller_server_ids
+  when: controller_server_ids is defined
+
+- name: Ambil port ID per controller
+  shell: |
+    source /home/{{ baremetal_user }}/admin-openrc
+    openstack port list --server {{ item.value }} -f value -c ID
+  register: controller_ports_raw
+  loop: "{{ controller_server_ids | dict2items }}"
+  when: item.value is defined
+  delegate_to: "{{ baremetal_controller }}"
+  args:
+    executable: /bin/bash
+
+- name: Gabungkan semua port ID ke satu list
+  set_fact:
+    controller_ports: "{{ controller_ports + item.stdout_lines }}"
+  loop: "{{ controller_ports_raw.results }}"
+  when: item.stdout_lines is defined
+
+- name: Debug controller ports
+  debug:
+    var: controller_ports
+
+- name: Tambah allowed-address-pairs
+  include_tasks: port_process.yml
+  loop: "{{ controller_ports }}"
+  loop_control:
+    loop_var: port_id
+
+
+##### FILE: ./roles/portsecurity/tasks/port_process.yml
+----------------------------------------
+---
+- name: Cek allowed-address-pairs untuk port yang sudah ada
+  shell: |
+    source /home/{{ baremetal_user }}/admin-openrc
+    openstack port show {{ port_id }} -f json
+  register: port_info
+  changed_when: false
+  delegate_to: "{{ baremetal_controller }}"
+  args:
+    executable: /bin/bash
+
+- name: Ekstrak allowed-address-pairs
+  set_fact:
+    current_pairs: "{{ (port_info.stdout | from_json)['allowed_address_pairs'] }}"
+
+- name: Tambah allowed-address-pairs (Jika tidak ada)
+  shell: |
+    source /home/{{ baremetal_user }}/admin-openrc
+    openstack port set \
+    {% if vip_internal not in (current_pairs | map(attribute='ip_address') | list) %}
+    --allowed-address ip-address={{ vip_internal }} \
+    {% endif %}
+    {% if vip_external not in (current_pairs | map(attribute='ip_address') | list) %}
+    --allowed-address ip-address={{ vip_external }} \
+    {% endif %}
+    {{ port_id }}
+  delegate_to: "{{ baremetal_controller }}"
+  args:
+    executable: /bin/bash
+  when: >
+    vip_internal not in (current_pairs | map(attribute='ip_address') | list)
+    or vip_external not in (current_pairs | map(attribute='ip_address') | list)
+
+##### FILE: ./roles/proxysql/handlers/main.yml
+----------------------------------------
+---
+- name: Restart proxysql
+  systemd:
+    name: proxysql
+    state: restarted
+
+##### FILE: ./roles/proxysql/tasks/main.yml
+----------------------------------------
+---
+- name: Memastikan paket yang dibutuhkan sudah terinstall
+  apt:
+    name:
+      - wget
+      - libssl3
+    state: present
+    update_cache: yes
+
+- name: Download paket ProxySQL .deb
+  get_url:
+    url: https://github.com/sysown/proxysql/releases/download/v2.4.7/proxysql_2.4.7-ubuntu22_amd64.deb
+    dest: /tmp/proxysql_2.4.7-ubuntu22_amd64.deb
+    mode: '0644'
+  register: proxysql_pkg
+
+- name: Install paket ProxySQL
+  apt:
+    deb: /tmp/proxysql_2.4.7-ubuntu22_amd64.deb
+  when: proxysql_pkg is changed
+
+- name: Deploy konfigurasi ProxySQL
+  template:
+    src: proxysql.cnf.j2
+    dest: /etc/proxysql.cnf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart proxysql
+
+- name: Memastikan ProxySQL enabled dan started
+  systemd:
+    name: proxysql
+    state: started
+    enabled: yes
+
+- name: Tunggu ProxySQL admin port siap
+  wait_for:
+    host: 127.0.0.1
+    port: 6032
+    delay: 2
+    timeout: 60
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Buat ProxySQL Cluster runtime dan tambah node Galera (Hanya di Controller-01)
+  shell: |
+    mysql -u admin -padmin -h 127.0.0.1 -P6032 --ssl=0 <<'SQL'
+    DELETE FROM mysql_servers WHERE hostgroup_id=10;
+    INSERT INTO mysql_servers(hostgroup_id,hostname,port,max_connections)
+    VALUES
+      (10,'{{ hostvars[groups['controllers'][0]]['galera_ip'] }}',3306,200),
+      (10,'{{ hostvars[groups['controllers'][1]]['galera_ip'] }}',3306,200),
+      (10,'{{ hostvars[groups['controllers'][2]]['galera_ip'] }}',3306,200);
+
+    LOAD MYSQL SERVERS TO RUNTIME;
+    SAVE MYSQL SERVERS TO DISK;
+    SQL
+  when: inventory_hostname == groups['controllers'][0]
+  register: proxysql_cluster_init
+  changed_when: "'ERROR' not in proxysql_cluster_init.stdout"
+
+- name: Sinkronisasi runtime ke disk tanpa proxysql-admin (Hanya di Controller-01)
+  shell: |
+    mysql -u admin -padmin -h 127.0.0.1 -P6032 --ssl=0 <<'SQL'
+    LOAD ADMIN VARIABLES TO RUNTIME;
+    LOAD MYSQL VARIABLES TO RUNTIME;
+    LOAD MYSQL SERVERS TO RUNTIME;
+    LOAD MYSQL USERS TO RUNTIME;
+    SAVE ADMIN VARIABLES TO DISK;
+    SAVE MYSQL VARIABLES TO DISK;
+    SAVE MYSQL SERVERS TO DISK;
+    SAVE MYSQL USERS TO DISK;
+    SQL
+  when: inventory_hostname == groups['controllers'][0]
+  register: proxysql_sync
+  changed_when: "'ERROR' not in proxysql_sync.stderr"
+
+##### FILE: ./roles/proxysql/templates/proxysql.cnf.j2
+----------------------------------------
+datadir="/var/lib/proxysql"
+
+# ========== ADMIN VARIABLES ==========
+admin_variables=
+{
+    admin_credentials="admin:admin;proxysqlcluster:admin"
+    mysql_ifaces="0.0.0.0:6032"
+    cluster_username="proxycluster"
+    cluster_password="admin"
+    cluster_check_interval_ms=200
+    cluster_check_status_frequency=100
+    cluster_mysql_servers_save_to_disk=true
+    cluster_mysql_users_save_to_disk=true
+    cluster_proxysql_servers_save_to_disk=true
+    admin_localhost_only=false
+}
+
+# ========== CLUSTER MEMBERS ==========
+proxysql_servers =
+(
+{% for host in groups['controllers'] %}
+    { hostname = "{{ hostvars[host]['ansible_host'] }}" , port = 6032 }{% if not loop.last %},{% endif %}
+{% endfor %}
+)
+
+# ========== MYSQL VARIABLES ==========
+mysql_variables=
+{
+    threads=4
+    max_connections=2048
+    interfaces="0.0.0.0:6033"
+    monitor_username="proxysql_monitor"
+    monitor_password="monitor"
+    commands_stats=true
+}
+
+# ========== GALERA BACKEND NODES ==========
+mysql_servers =
+(
+{% for host in groups['controllers'] %}
+    { address="{{ hostvars[host]['galera_ip'] }}", port=3306, hostgroup_id=10, max_connections=200 }{% if not loop.last %},{% endif %}
+{% endfor %}
+)
+
+# ========== USERS CONFIGURATION ==========
+mysql_users =
+(
+    { username = "root",      password = "{{ mysql_root_password }}", default_hostgroup = 10, active = 1 },
+    { username = "keystone",  password = "password",                  default_hostgroup = 10, active = 1 },
+    { username = "glance",    password = "password",                  default_hostgroup = 10, active = 1 },
+    { username = "neutron",   password = "password",                  default_hostgroup = 10, active = 1 },
+    { username = "placement", password = "password",                  default_hostgroup = 10, active = 1 },
+    { username = "nova",      password = "password",                  default_hostgroup = 1,  active = 1 }
+)
+
+# ========== MYSQL QUERY RULES (optional baseline) ==========
+mysql_query_rules =
+(
+    { rule_id=1, active=1, match_pattern="^SELECT", destination_hostgroup=10, apply=1 },
+    { rule_id=2, active=1, match_pattern=".*", destination_hostgroup=10, apply=1 }
+)
+
+##### FILE: ./roles/rabbitmq/handlers/main.yml
+----------------------------------------
+---
+- name: Restart RabbitMQ
+  ansible.builtin.systemd:
+    name: rabbitmq-server
+    state: restarted
+  register: rabbitmq_restart
+
+- name: Tunggu RabbitMQ
+  ansible.builtin.wait_for:
+    port: 5672
+    delay: 10
+    timeout: 600
+  when: rabbitmq_restart is changed
+
+##### FILE: ./roles/rabbitmq/tasks/bootstrap.yml
+----------------------------------------
+---
+- name: Tunggu RabbitMQ service start
+  ansible.builtin.wait_for:
+    port: 5672
+    delay: 5
+    timeout: 60
+
+- name: Ambil status Cluster sekarang
+  ansible.builtin.command: rabbitmqctl cluster_status --formatter json
+  register: rabbitmq_cluster_status
+  changed_when: false
+  failed_when: false
+
+- name: Parse Cluster members (RabbitMQ ≥3.7 → 4.x)
+  vars:
+    cluster_json: "{{ (rabbitmq_cluster_status.stdout | from_json) if (rabbitmq_cluster_status.stdout is search('{')) else {} }}"
+  ansible.builtin.set_fact:
+    rabbitmq_cluster_nodes: >-
+      {{
+        (
+          cluster_json.get('nodes', [])
+          + cluster_json.get('running_nodes', [])
+          + (cluster_json.get('nodes', {}).get('disc', []) if cluster_json.get('nodes') is mapping else [])
+          + (cluster_json.get('nodes', {}).get('ram', []) if cluster_json.get('nodes') is mapping else [])
+        ) | unique
+      }}
+  when: rabbitmq_cluster_status.rc == 0
+
+- name: Memastikan leader app running (Leader)
+  ansible.builtin.command: rabbitmqctl start_app
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Stop app sebelum join cluster (Followers)
+  ansible.builtin.command: rabbitmqctl stop_app
+  when:
+    - inventory_hostname != groups['controllers'][0]
+
+- name: Reset node sebelum join (Followers)
+  ansible.builtin.command: rabbitmqctl reset
+  when:
+    - inventory_hostname != groups['controllers'][0]
+
+- name: Tunggu sampai node Leader up (Followers)
+  ansible.builtin.command: rabbitmqctl cluster_status
+  register: check_leader_ready
+  retries: 10
+  delay: 5
+  until: check_leader_ready.rc == 0
+  delegate_to: "{{ groups['controllers'][0] }}"
+  when: inventory_hostname != groups['controllers'][0]
+
+- name: Join Cluster ke Leader
+  ansible.builtin.command: >
+    rabbitmqctl join_cluster rabbit@{{ groups['controllers'][0] }}
+  when:
+    - inventory_hostname != groups['controllers'][0]
+    - "('rabbit@' + inventory_hostname) not in rabbitmq_cluster_nodes"
+
+- name: Start app setelah join
+  ansible.builtin.command: rabbitmqctl start_app
+  when:
+    - inventory_hostname != groups['controllers'][0]
+
+- name: Verifikasi Cluster
+  ansible.builtin.command: rabbitmqctl cluster_status
+  register: verify_cluster
+  changed_when: false
+
+- name: Enable management plugin
+  ansible.builtin.command: rabbitmq-plugins enable rabbitmq_management
+  register: rabbitmq_plugins
+  changed_when: "'Enabling plugins' in rabbitmq_plugins.stdout"
+  failed_when: false
+
+##### FILE: ./roles/rabbitmq/tasks/main.yml
+----------------------------------------
+---
+- name: Memastikan paket yang dibutuhkan
+  ansible.builtin.apt:
+    name:
+      - curl
+      - gnupg
+      - apt-transport-https
+      - software-properties-common
+    state: present
+    update_cache: yes
+
+- name: Menghapus repo RabbitMQ/Erlang yang lama
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/sources.list.d/rabbitmq-erlang.list
+    - /etc/apt/sources.list.d/rabbitmq-server.list
+    - /etc/apt/sources.list.d/rabbitmq.list
+  ignore_errors: yes
+
+- name: Hapus RabbitMQ GPG keys yang lama
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/trusted.gpg.d/rabbitmq.gpg
+    - /etc/apt/trusted.gpg.d/rabbitmq-server.gpg
+    - /etc/apt/trusted.gpg.d/rabbitmq-erlang.gpg
+  ignore_errors: yes
+
+- name: Download Team RabbitMQ signing key (format keyring modern)
+  ansible.builtin.shell: |
+    curl -fsSL "https://keys.openpgp.org/vks/v1/by-fingerprint/0A9AF2115F4687BD29803A206B73A36E6026DFCA" \
+      | gpg --dearmor \
+      | tee /usr/share/keyrings/com.rabbitmq.team.gpg >/dev/null
+  args:
+    creates: /usr/share/keyrings/com.rabbitmq.team.gpg
+
+- name: Tambah RabbitMQ APT repositories (noble)
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/rabbitmq.list
+    mode: '0644'
+    content: |
+      ## Modern Erlang/OTP & RabbitMQ packages (Ubuntu 24.04 - noble)
+      deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb1.rabbitmq.com/rabbitmq-erlang/ubuntu/noble noble main
+      deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb2.rabbitmq.com/rabbitmq-erlang/ubuntu/noble noble main
+      deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb1.rabbitmq.com/rabbitmq-server/ubuntu/noble noble main
+      deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb2.rabbitmq.com/rabbitmq-server/ubuntu/noble noble main
+  when: ansible_distribution_release == "noble"
+
+- name: Tambah RabbitMQ APT repositories (jammy fallback)
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/rabbitmq.list
+    mode: '0644'
+    content: |
+      ## Modern Erlang/OTP & RabbitMQ packages (Ubuntu 22.04 - jammy)
+      deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb1.rabbitmq.com/rabbitmq-erlang/ubuntu/jammy jammy main
+      deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb2.rabbitmq.com/rabbitmq-erlang/ubuntu/jammy jammy main
+      deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb1.rabbitmq.com/rabbitmq-server/ubuntu/jammy jammy main
+      deb [arch=amd64 signed-by=/usr/share/keyrings/com.rabbitmq.team.gpg] https://deb2.rabbitmq.com/rabbitmq-server/ubuntu/jammy jammy main
+  when: ansible_distribution_release != "noble"
+
+- name: Update apt cache
+  ansible.builtin.apt:
+    update_cache: yes
+
+- name: Install Erlang dan RabbitMQ
+  ansible.builtin.apt:
+    name:
+      - erlang-base
+      - erlang-asn1
+      - erlang-crypto
+      - erlang-eldap
+      - erlang-ftp
+      - erlang-inets
+      - erlang-mnesia
+      - erlang-os-mon
+      - erlang-parsetools
+      - erlang-public-key
+      - erlang-runtime-tools
+      - erlang-snmp
+      - erlang-ssl
+      - erlang-syntax-tools
+      - erlang-tftp
+      - erlang-tools
+      - erlang-xmerl
+      - rabbitmq-server
+    state: present
+
+- name: Memastikan RabbitMQ enabled dan started
+  ansible.builtin.systemd:
+    name: rabbitmq-server
+    enabled: yes
+    state: started
+
+- name: Memastikan direktori data RabbitMQ ada
+  ansible.builtin.file:
+    path: /var/lib/rabbitmq
+    owner: rabbitmq
+    group: rabbitmq
+    mode: '0755'
+    state: directory
+
+- name: Baca Erlang cookie di node Leader
+  ansible.builtin.slurp:
+    src: /var/lib/rabbitmq/.erlang.cookie
+  register: rabbitmq_cookie_data
+  when: inventory_hostname == groups['controllers'][0]
+  changed_when: false
+  failed_when: false
+
+- name: Set RabbitMQ cookie fact (Leader)
+  ansible.builtin.set_fact:
+    rabbitmq_cookie: "{{ rabbitmq_cookie_data['content'] | b64decode }}"
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Sync RabbitMQ cookie fact dari Leader
+  ansible.builtin.set_fact:
+    rabbitmq_cookie: "{{ hostvars[groups['controllers'][0]].rabbitmq_cookie }}"
+  when: inventory_hostname != groups['controllers'][0]
+
+- name: Memastikan Erlang cookie sudah di sinkronisasi
+  ansible.builtin.copy:
+    content: "{{ rabbitmq_cookie }}"
+    dest: /var/lib/rabbitmq/.erlang.cookie
+    owner: rabbitmq
+    group: rabbitmq
+    mode: '0400'
+  when: >
+    not lookup('file', '/var/lib/rabbitmq/.erlang.cookie', errors='ignore') or
+    (lookup('file', '/var/lib/rabbitmq/.erlang.cookie', errors='ignore') != rabbitmq_cookie)
+
+- name: Restart RabbitMQ jika cookie berubah
+  ansible.builtin.systemd:
+    name: rabbitmq-server
+    state: restarted
+  when: >
+    not lookup('file', '/var/lib/rabbitmq/.erlang.cookie', errors='ignore') or
+    (lookup('file', '/var/lib/rabbitmq/.erlang.cookie', errors='ignore') != rabbitmq_cookie)
+
+- name: Deploy konfigurasi RabbitMQ
+  ansible.builtin.template:
+    src: rabbitmq.conf.j2
+    dest: /etc/rabbitmq/rabbitmq.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart RabbitMQ
+
+- name: Deploy enabled plugins
+  ansible.builtin.template:
+    src: enabled_plugins.j2
+    dest: /etc/rabbitmq/enabled_plugins
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart RabbitMQ
+
+- name: Setup user
+  ansible.builtin.include_tasks: users.yml
+
+##### FILE: ./roles/rabbitmq/tasks/users.yml
+----------------------------------------
+---
+- name: Ambil user yang ada di RabbitMQ
+  ansible.builtin.command: rabbitmqctl list_users --formatter json
+  register: rabbitmq_users_raw
+  changed_when: false
+
+- name: Parse RabbitMQ user (JSON)
+  ansible.builtin.set_fact:
+    rabbitmq_users_list: "{{ rabbitmq_users_raw.stdout | from_json }}"
+
+- name: Ekstrak hanya daftar username
+  ansible.builtin.set_fact:
+    rabbitmq_usernames: "{{ rabbitmq_users_list | map(attribute='user') | list }}"
+
+- name: Buat user OpenStack (Jika tidak ada)
+  ansible.builtin.command: rabbitmqctl add_user openstack {{ rabbitmq_password }}
+  when: "'openstack' not in rabbitmq_usernames"
+  register: add_openstack_user
+  changed_when: add_openstack_user.rc == 0
+
+- name: Set tags untuk user OpenStack
+  ansible.builtin.command: rabbitmqctl set_user_tags openstack administrator
+  when: "'openstack' in rabbitmq_usernames"
+  register: tag_openstack_user
+  changed_when: tag_openstack_user.rc == 0
+
+- name: Set izin untuk vhost OpenStack /
+  ansible.builtin.command: >
+    rabbitmqctl set_permissions -p / openstack ".*" ".*" ".*"
+  register: openstack_permissions
+  changed_when: "'Setting permissions' in openstack_permissions.stdout"
+
+
+##### FILE: ./roles/rabbitmq/templates/enabled_plugins.j2
+----------------------------------------
+[rabbitmq_management, rabbitmq_peer_discovery_classic_config].
+
+##### FILE: ./roles/rabbitmq/templates/rabbitmq.conf.j2
+----------------------------------------
+loopback_users.guest = false
+listeners.tcp.default = 5672
+management.tcp.port = 15672
+management.tcp.ip = 0.0.0.0
+
+cluster_formation.peer_discovery_backend = rabbit_peer_discovery_classic_config
+cluster_formation.classic_config.nodes.1 = rabbit@{{ groups['controllers'][0] }}
+{% for node in groups['controllers'][1:] %}
+cluster_formation.classic_config.nodes.{{ loop.index + 1 }} = rabbit@{{ node }}
+{% endfor %}
+
+##### FILE: ./site.yml
+----------------------------------------
+- hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Ensure required Ansible collections are installed
+      ansible.builtin.command: ansible-galaxy collection install -r collections/requirements.yml
+      changed_when: false
+      run_once: true
+      tags: always
+
+# 1) Galera + bootstrap cluster (DB OpenStack)
+- hosts: controllers
+  become: true
+  serial: 3
+
+  roles:
+    - galera
+
+  post_tasks:
+    - name: Bootstrap Galera cluster (hanya di controller pertama)
+      include_tasks: roles/galera/tasks/bootstrap.yml
+      when: inventory_hostname == groups['controllers'][0]
+
+# 2) Infrastruktur controller (JARINGAN, VIP, LB, MQ, STORAGE, FIX EVENTLET)
+- hosts: controllers
+  become: true
+  serial: 1
+
+  roles:
+    - ovs-ovn
+    - keepalived      # VIP tetap dipakai
+    - haproxy         # listen di VIP, algoritma source
+    - rabbitmq
+    - cephadm
+    - portsecurity
+    - fix-eventlet
+
+  post_tasks:
+    - name: Bootstrap RabbitMQ cluster (idempotent)
+      include_tasks: roles/rabbitmq/tasks/bootstrap.yml
+
+# 3) Keystone SAJA: config + Apache + wrapper + bootstrap
+- hosts: controllers
+  become: true
+  serial: 1
+
+  roles:
+    - keystone
+
+# 4) Service OpenStack lain (semua sudah asumsi Keystone SEHAT di VIP)
+- hosts: controllers
+  become: true
+  serial: 1
+
+  roles:
+    - placement
+    - glance
+    - neutron
+    - nova
+    - horizon
+
+  post_tasks:
+    - name: Bootstrap Glance API (idempotent, di controller-01 saja)
+      include_tasks: roles/glance/tasks/bootstrap.yml
+      when: inventory_hostname == groups['controllers'][0]
+
+# 5) Compute nodes
+- hosts: compute
+  become: true
+  roles:
+    - ovs-ovn
+    - nova
+    - neutron
+

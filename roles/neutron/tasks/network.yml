@@ -19,6 +19,10 @@
   args:
     executable: /bin/bash
   when: ext_net_check.rc != 0
+  register: ext_net_create
+  retries: 10
+  delay: 5
+  until: ext_net_create.rc == 0
 
 - name: "Cek tenant network {{ neutron_default_network_name }}"
   shell: |

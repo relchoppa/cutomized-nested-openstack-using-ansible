@@ -1,16 +1,22 @@
+WSGIRestrictEmbedded On
+
 <VirtualHost {{ ansible_host }}:5000>
     ServerName {{ inventory_hostname }}
 
     WSGIDaemonProcess keystone-public user=keystone group=keystone processes=4 threads=1 display-name=%{GROUP}
     WSGIProcessGroup keystone-public
 
-    # Penting: hindari bug PyO3/cryptography + mod_wsgi
+    # Jalankan di application group GLOBAL untuk hindari crash cryptography/eventlet
     WSGIApplicationGroup %{GLOBAL}
-    WSGIImportScript /usr/bin/keystone-wsgi-public process-group=keystone-public application-group=%{GLOBAL}
 
-    WSGIScriptAlias / /usr/bin/keystone-wsgi-public
+    # Import wrapper kita, bukan script distro langsung
+    WSGIImportScript /usr/local/bin/keystone-wsgi-public-wrapper \
+        process-group=keystone-public \
+        application-group=%{GLOBAL}
 
-    <Directory /usr/bin>
+    WSGIScriptAlias / /usr/local/bin/keystone-wsgi-public-wrapper
+
+    <Directory /usr/local/bin>
         <IfVersion >= 2.4>
             Require all granted
         </IfVersion>
@@ -23,4 +29,3 @@
     ErrorLog /var/log/apache2/keystone_error.log
     CustomLog /var/log/apache2/keystone_access.log combined
 </VirtualHost>
-
