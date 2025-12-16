@@ -33,8 +33,9 @@ service_token_roles_required = True
 flavor = keystone
 
 [glance_store]
-stores = rbd,http
+stores = rbd
 default_store = rbd
+show_image_direct_url = True
 
 rbd_store_pool = {{ glance_rbd_pool }}
 rbd_store_user = {{ glance_rbd_user }}

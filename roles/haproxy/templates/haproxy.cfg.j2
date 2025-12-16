@@ -4,6 +4,8 @@ global
     daemon
     stats socket /run/haproxy/admin.sock mode 600 level admin
     tune.ssl.default-dh-param 2048
+    tune.bufsize 65536
+    tune.maxrewrite 8192
 
 defaults
     mode http
@@ -11,8 +13,9 @@ defaults
     option httplog
     option dontlognull
     timeout connect 10s
-    timeout client  1m
-    timeout server  1m
+    timeout client  30m
+    timeout server  30m
+    timeout http-request 30m
 
 listen stats
     bind *:8088
@@ -92,8 +95,12 @@ listen glance_api
     balance source
     option httpchk GET /healthcheck
     http-check expect status 200
+    option http-buffer-request
+    timeout client  30m
+    timeout server  30m
+    timeout connect 10s
     option tcpka
-    option tcplog
+    option httplog
 {% for host in groups['controllers'] %}
     server {{ host }} {{ hostvars[host].galera_ip }}:9292 check inter 2s fall 3 rise 2
 {% endfor %}

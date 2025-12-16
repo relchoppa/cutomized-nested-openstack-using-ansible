@@ -39,6 +39,7 @@ server_listen = {{ ansible_host }}
 server_proxyclient_address = {{ ansible_host }}
 novncproxy_port = 6080
 novncproxy_host = {{ ansible_host }}
+#novncproxy_base_url = http://vip.external:6080/vnc_auto.html
 
 [glance]
 api_servers = http://controller-01:9292,http://controller-02:9292,http://controller-03:9292

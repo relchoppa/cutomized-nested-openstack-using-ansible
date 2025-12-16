@@ -17,6 +17,19 @@
     state: present
   when: ovn_install_central | default(true) | bool
 
+- name: Pastikan group openvswitch ada
+  group:
+    name: openvswitch
+    system: true
+
+- name: Tambahkan user nova ke group openvswitch
+  user:
+    name: nova
+    groups: openvswitch
+    append: true
+  when: inventory_hostname in groups['compute']
+
+
 #- name: Deploy /etc/default/ovn-host
 #  template:
 #    src: ovn-host.defaults.j2
@@ -136,6 +149,21 @@
     name: openvswitch-switch
     state: started
     enabled: true
+
+- name: Tunggu db.sock OVS
+  wait_for:
+    path: /var/run/openvswitch/db.sock
+    state: present
+    timeout: 30
+  when: inventory_hostname in groups['compute']
+
+- name: Set ownership db.sock agar bisa diakses Nova
+  file:
+    path: /var/run/openvswitch/db.sock
+    owner: root
+    group: openvswitch
+    mode: "0770"
+  when: inventory_hostname in groups['compute']
 
 - name: Enable & start OVN host
   systemd:

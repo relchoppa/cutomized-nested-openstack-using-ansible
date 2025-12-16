@@ -236,8 +236,8 @@ placement_keystone_password: "password"
 # Set true hanya ketika pertama kali deploy
 neutron_auto_create_network: false
 
-neutron_default_network_name: "demo-net"
-neutron_default_subnet_name: "demo-subnet"
+neutron_default_network_name: "int-net"
+neutron_default_subnet_name: "sub-int"
 neutron_default_subnet_cidr: "192.168.100.0/24"
-neutron_default_router_name: "demo-router"
-neutron_external_network_name: "ext-net"
+neutron_default_router_name: "router-dev"
+neutron_external_network_name: "sub-ext"
