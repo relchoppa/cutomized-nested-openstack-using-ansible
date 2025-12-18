@@ -172,14 +172,6 @@
     enabled: true
   when: ovn_install_host | default(true) | bool
 
-- name: Start OVN Controller (Hanya Compute)
-  systemd:
-    name: ovn-controller
-    state: started
-    enabled: true
-  when:
-    - inventory_hostname in groups['compute']
-
 - name: Set external_ids pada Compute agar muncul sebagai OVN chassis
   command: >
     ovs-vsctl set open .
@@ -193,6 +185,14 @@
     - inventory_hostname in groups['compute']
     - ovn_install_host | default(true) | bool
   changed_when: false
+
+- name: Start OVN Controller (Hanya Compute)
+  systemd:
+    name: ovn-controller
+    state: started
+    enabled: true
+  when:
+    - inventory_hostname in groups['compute']
 
 - name: Set external_ids pada Controller agar muncul sebagai OVN chassis
   command: >
@@ -258,6 +258,33 @@
     state: present
     timeout: 60
   when: inventory_hostname in groups['controllers']
+
+- name: Buat drop-in directory untuk ovn-northd
+  file:
+    path: /etc/systemd/system/ovn-northd.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: inventory_hostname in groups['controllers']
+
+- name: Override ovn-northd agar tidak mematikan NB/SB DB
+  copy:
+    dest: /etc/systemd/system/ovn-northd.service.d/10-ha-safe.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Service]
+      # Jangan pernah stop DB saat northd stop/restart
+      ExecStop=
+      ExecStop=/bin/true
+
+      # Jangan inject OVN_CTL_OPTS ke northd
+      ExecStart=
+      ExecStart=/usr/share/ovn/scripts/ovn-ctl start_northd --ovn-manage-ovsdb=no --no-monitor
+  when: inventory_hostname in groups['controllers']
+  notify: Reload systemd
 
 - name: Start ovn-northd (Hanya Controller)
   systemd:
