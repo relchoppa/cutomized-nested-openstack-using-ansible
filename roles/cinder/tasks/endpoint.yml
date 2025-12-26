@@ -1,0 +1,55 @@
+---
+- name: Ensure service project exists (best-effort)
+  shell: |
+    . {{ admin_openrc_path }} && openstack project show service >/dev/null 2>&1
+  args:
+    executable: /bin/bash
+  changed_when: false
+
+- name: Create cinder user (best-effort)
+  shell: |
+    . {{ admin_openrc_path }} && \
+    openstack user show cinder >/dev/null 2>&1 || \
+    openstack user create --domain Default --password {{ cinder_keystone_password }} cinder
+  args:
+    executable: /bin/bash
+
+- name: Add admin role to cinder user in service project (best-effort)
+  shell: |
+    . {{ admin_openrc_path }} && \
+    openstack role add --project service --user cinder admin || true
+  args:
+    executable: /bin/bash
+  changed_when: false
+
+- name: Create volume services (best-effort)
+  shell: |
+    . {{ admin_openrc_path }} && \
+    openstack service show cinderv3 >/dev/null 2>&1 || \
+    openstack service create --name cinderv3 --description "OpenStack Block Storage" volumev3
+  args:
+    executable: /bin/bash
+
+- name: Create volumev3 endpoints (best-effort)
+  shell: |
+    . {{ admin_openrc_path }} && \
+    openstack endpoint list --service cinderv3 --interface public -f value -c ID | grep -q . || \
+    openstack endpoint create --region {{ keystone_region }} volumev3 public http://vip.internal:{{ cinder_bind_port }}/v3/%\(project_id\)s
+  args:
+    executable: /bin/bash
+
+- name: Create volumev3 internal endpoint (best-effort)
+  shell: |
+    . {{ admin_openrc_path }} && \
+    openstack endpoint list --service cinderv3 --interface internal -f value -c ID | grep -q . || \
+    openstack endpoint create --region {{ keystone_region }} volumev3 internal http://vip.internal:{{ cinder_bind_port }}/v3/%\(project_id\)s
+  args:
+    executable: /bin/bash
+
+- name: Create volumev3 admin endpoint (best-effort)
+  shell: |
+    . {{ admin_openrc_path }} && \
+    openstack endpoint list --service cinderv3 --interface admin -f value -c ID | grep -q . || \
+    openstack endpoint create --region {{ keystone_region }} volumev3 admin http://vip.internal:{{ cinder_bind_port }}/v3/%\(project_id\)s
+  args:
+    executable: /bin/bash

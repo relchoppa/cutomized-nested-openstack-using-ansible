@@ -42,6 +42,7 @@
     - glance
     - neutron
     - nova
+    - cinder
     - horizon
     - fix-eventlet
 
@@ -54,6 +55,10 @@
       include_tasks: roles/nova/tasks/db-sync.yml
       when: inventory_hostname == groups['controllers'][0]
 
+    - name: Sync DB Cinder (Hanya Controller-01)
+      include_tasks: roles/cinder/tasks/db-sync.yml
+      when: inventory_hostname == groups['controllers'][0]
+
 # STAGE 3 — Computes
 - hosts: compute
   become: true
@@ -62,6 +67,7 @@
     - ovs-ovn
     - nova
     - neutron
+    - cinder
 
   post_tasks:
     - name: Discover host Compute (Hanya Controller-01)

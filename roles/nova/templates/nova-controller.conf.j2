@@ -69,19 +69,19 @@ password = password
 service_metadata_proxy = true
 metadata_proxy_shared_secret = password
 
+[cinder]
+os_region_name = RegionOne
+
 [libvirt]
 virt_type = kvm
 connection_uri = qemu:///system
 
 [oslo_messaging_rabbit]
-rabbit_quorum_queue = true
-rabbit_ha_queues = false
-heartbeat_rate = 2
-heartbeat_timeout_threshold = 60
 rabbit_retry_interval = 1
-rabbit_interval_max = 30
-kombu_reconnect_delay = 1.0
-socket_timeout = 30
-rabbit_transient_quorum_queue = true
-rabbit_quorum_delivery_limit = 1
-rabbit_quorum_max_memory_length = 0
+rabbit_retry_backoff = 2
+rabbit_max_retries = 10
+rabbit_ha_queues = true
+rabbit_durable_queues = true
+rabbit_transient_queues = false
+heartbeat_timeout_threshold = 60
+heartbeat_rate = 2

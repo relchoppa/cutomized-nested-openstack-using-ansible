@@ -27,3 +27,10 @@ ovn_sb_remotes_controller: "{{ ovn_cluster_ips
   | join(',') }}"
 
 rabbitmq_password: "password"
+
+###########################
+#####      Cinder      ####
+###########################
+cinder_rbd_pool: "volume"
+cinder_rbd_user: "cinder"
+cinder_rbd_ceph_conf: "/etc/ceph/ceph.conf"

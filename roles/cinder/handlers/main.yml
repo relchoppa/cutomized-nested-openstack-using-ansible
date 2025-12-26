@@ -1,0 +1,20 @@
+---
+- name: Restart cinder-volume
+  systemd:
+    name: cinder-volume
+    state: restarted
+
+- name: Restart cinder-scheduler
+  systemd:
+    name: cinder-scheduler
+    state: restarted
+
+- name: Restart cinder-backup
+  systemd:
+    name: cinder-backup
+    state: restarted
+
+- name: Reload apache2
+  systemd:
+    name: apache2
+    state: reloaded

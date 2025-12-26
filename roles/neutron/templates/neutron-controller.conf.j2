@@ -11,7 +11,7 @@ bind_host = {{ ansible_host }}
 bind_port = 9696
 report_interval = 30
 agent_down_time = 120
-debug = true
+debug = false
 notify_nova_on_port_status_changes = true
 notify_nova_on_port_data_changes = true
 
@@ -55,3 +55,15 @@ password = password
 [oslo_concurrency]
 lock_path = /var/lib/neutron/lock
 disable_process_locking = False
+
+[oslo_messaging_rabbit]
+rabbit_retry_interval = 1
+rabbit_retry_backoff = 2
+rabbit_max_retries = 10
+rabbit_ha_queues = trues
+rabbit_durable_queues = true
+rabbit_transient_queues = false
+heartbeat_timeout_threshold = 60
+heartbeat_rate = 2
+rabbit_quorum_queue = false
+rabbit_transient_quorum_queue = false

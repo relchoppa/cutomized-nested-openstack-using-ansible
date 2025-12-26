@@ -188,6 +188,11 @@ openstack_databases:
     password: password
     hosts: ["localhost", "%"]
 
+  - name: cinder
+    user: cinder
+    password: password
+    hosts: ["localhost", "%"]
+
 ###########################
 ###       Keystone      ###
 ###########################
@@ -241,3 +246,21 @@ neutron_default_subnet_name: "sub-int"
 neutron_default_subnet_cidr: "192.168.100.0/24"
 neutron_default_router_name: "router-dev"
 neutron_external_network_name: "sub-ext"
+
+###########################
+#####      Cinder      ####
+###########################
+cinder_bind_port: 8776
+cinder_vip: 172.31.80.100
+cinder_keystone_password: "password"
+
+# Ceph RBD for Cinder
+cinder_rbd_pool: "volume"
+cinder_rbd_user: "cinder"
+cinder_backup_rbd_pool: "backup"
+cinder_backup_rbd_user: "cinder-backup"
+cinder_rbd_ceph_conf: "/etc/ceph/ceph.conf"
+
+# Keyring file names (dibuat dan didistribusikan lewat /home/init5)
+cinder_keyring_filename: "ceph.client.cinder.keyring"
+cinder_backup_keyring_filename: "ceph.client.cinder-backup.keyring"

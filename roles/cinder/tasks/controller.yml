@@ -1,0 +1,37 @@
+---
+- name: Install packages for Cinder controller
+  apt:
+    name:
+      - cinder-api
+      - cinder-scheduler
+      - cinder-backup
+    state: present
+    update_cache: yes
+
+- import_tasks: ceph-keyrings.yml
+
+- name: Deploy cinder.conf for controller
+  template:
+    src: cinder-controller.conf.j2
+    dest: /etc/cinder/cinder.conf
+    owner: root
+    group: cinder
+    mode: "0640"
+  notify:
+    - Restart cinder-scheduler
+    - Restart cinder-backup
+    - Reload apache2
+
+- import_tasks: wsgi.yml
+
+- name: Ensure services enabled and started (controller)
+  systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: yes
+  loop:
+    - cinder-scheduler
+    - cinder-backup
+
+- import_tasks: endpoint.yml
+  when: inventory_hostname == groups['controllers'][0]

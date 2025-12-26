@@ -1,0 +1,26 @@
+---
+- name: Install packages for Cinder volume node
+  apt:
+    name:
+      - cinder-volume
+      - ceph-common
+    state: present
+    update_cache: yes
+
+- import_tasks: ceph-keyrings.yml
+
+- name: Deploy cinder.conf for compute
+  template:
+    src: cinder-compute.conf.j2
+    dest: /etc/cinder/cinder.conf
+    owner: root
+    group: cinder
+    mode: "0640"
+  notify:
+    - Restart cinder-volume
+
+- name: Ensure cinder-volume enabled and started
+  systemd:
+    name: cinder-volume
+    state: started
+    enabled: yes

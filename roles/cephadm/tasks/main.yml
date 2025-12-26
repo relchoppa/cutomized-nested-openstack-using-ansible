@@ -71,6 +71,57 @@
   run_once: true
   become: true
 
+##############################
+# Distribusi admin.keyring  #
+##############################
+
+# 1. Ambil admin keyring dari bootstrap node
+- name: Ambil ceph.client.admin.keyring dari bootstrap node
+  ansible.builtin.slurp:
+    src: /etc/ceph/ceph.client.admin.keyring
+  register: ceph_admin_keyring_b64
+  delegate_to: "{{ groups['controllers'][0] }}"
+  run_once: true
+  become: true
+
+# 2. Pastikan home init5 ada di semua node (controller + compute)
+- name: Pastikan /home/init5 ada di semua node
+  ansible.builtin.file:
+    path: /home/init5
+    state: directory
+    owner: init5
+    group: init5
+    mode: '0755'
+  become: true
+
+# 3. Copy admin.keyring ke /home/init5 (SEMUA NODE)
+- name: Distribusikan admin.keyring ke /home/init5
+  ansible.builtin.copy:
+    dest: /home/init5/ceph.client.admin.keyring
+    content: "{{ ceph_admin_keyring_b64.content | b64decode }}"
+    owner: init5
+    group: init5
+    mode: '0600'
+  become: true
+
+# 4. Pastikan /etc/ceph ada
+- name: Pastikan direktori /etc/ceph ada
+  ansible.builtin.file:
+    path: /etc/ceph
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  become: true
+
+# 5. Pindahkan admin.keyring ke /etc/ceph dengan permission FINAL
+- name: Install admin.keyring ke /etc/ceph dengan permission final
+  ansible.builtin.command: >
+    install -o root -g root -m 0600
+    /home/init5/ceph.client.admin.keyring
+    /etc/ceph/ceph.client.admin.keyring
+  become: true
+
 # SSH Key Generation & Distribution
 
 - name: Cek apakah SSH public key Ceph sudah ada
