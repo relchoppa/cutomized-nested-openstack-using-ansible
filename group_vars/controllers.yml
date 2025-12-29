@@ -239,7 +239,7 @@ placement_keystone_password: "password"
 ###########################
 
 # Set true hanya ketika pertama kali deploy
-neutron_auto_create_network: false
+neutron_auto_create_network: true
 
 neutron_default_network_name: "int-net"
 neutron_default_subnet_name: "sub-int"

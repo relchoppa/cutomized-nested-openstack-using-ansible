@@ -244,11 +244,12 @@
   run_once: true
   delegate_to: "{{ groups['controllers'][0] }}"
 
-- name: Export keyring client.glance di bootstrap node
-  ansible.builtin.command: >
-    cephadm shell -- ceph auth get client.glance -o /etc/ceph/ceph.client.glance.keyring
-  delegate_to: "{{ groups['controllers'][0] }}"
+- name: Export keyring client.glance ke host filesystem
+  ansible.builtin.shell: >
+    cephadm shell -- ceph auth get client.glance
+    | sudo tee /etc/ceph/ceph.client.glance.keyring > /dev/null
   run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
   become: true
 
 - name: Ambil keyring client.glance dari bootstrap node
@@ -300,6 +301,18 @@
   run_once: true
   delegate_to: "{{ groups['controllers'][0] }}"
 
+- name: Buat pool 'volume' jika belum ada
+  ansible.builtin.command: cephadm shell -- ceph osd pool create volume 64
+  when: "'volume' not in (ceph_pool_list.stdout | from_json | list)"
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- name: Enable application rbd pada pool volume
+  ansible.builtin.command: cephadm shell -- ceph osd pool application enable volume rbd
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+  changed_when: false
+
 - name: Buat pool 'backup' jika belum ada
   ansible.builtin.command: cephadm shell -- ceph osd pool create backup 64
   when: "'backup' not in (ceph_pool_list.stdout | from_json | list)"
@@ -311,26 +324,6 @@
   run_once: true
   delegate_to: "{{ groups['controllers'][0] }}"
   changed_when: false
-
-- name: Buat atau update user client.cinder-backup dengan caps RBD
-  ansible.builtin.command: >
-    cephadm shell -- ceph auth get-or-create client.cinder-backup
-    mon 'allow r'
-    osd 'allow class-read object_prefix rbd_children, allow rwx pool=backup'
-  register: ceph_cinder_backup_user
-  changed_when: >
-    'created' in ceph_cinder_backup_user.stdout or
-    'added' in ceph_cinder_backup_user.stdout
-  run_once: true
-  delegate_to: "{{ groups['controllers'][0] }}"
-
-- name: Export keyring client.cinder-backup di bootstrap node
-  ansible.builtin.command: >
-    cephadm shell -- ceph auth get client.cinder-backup
-    -o /etc/ceph/ceph.client.cinder-backup.keyring
-  run_once: true
-  delegate_to: "{{ groups['controllers'][0] }}"
-  become: true
 
 # Debugging dan status
 

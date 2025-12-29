@@ -5,11 +5,6 @@
     state: present
     update_cache: true
 
-- name: Cek apakah apache2 terinstall
-  ansible.builtin.command: which apache2ctl
-  register: apache2_exists
-  ignore_errors: true
-
 - name: Izinkan HAProxy bind VIP
   lineinfile:
     path: /etc/default/haproxy

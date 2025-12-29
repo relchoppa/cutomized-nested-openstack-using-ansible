@@ -7,6 +7,34 @@
     group: init5
     mode: "0755"
 
+- name: Ambil admin.keyring dari Controller-01
+  ansible.builtin.slurp:
+    src: /etc/ceph/ceph.client.admin.keyring
+  delegate_to: "{{ groups['controllers'][0] }}"
+  run_once: true
+  register: slurped_admin_keyring
+
+- name: Copy admin.keyring ke /home/init5 di Compute
+  ansible.builtin.copy:
+    content: "{{ slurped_admin_keyring.content | b64decode }}"
+    dest: /home/init5/ceph.client.admin.keyring
+    owner: init5
+    group: init5
+    mode: "0600"
+  when: inventory_hostname in groups['compute']
+
+- name: Install admin.keyring ke /etc/ceph di Compute
+  ansible.builtin.shell: |
+    set -e
+    install -d -o root -g root -m 0755 /etc/ceph
+    install -o root -g root -m 0600 \
+      /home/init5/ceph.client.admin.keyring \
+      /etc/ceph/ceph.client.admin.keyring
+  args:
+    executable: /bin/bash
+  become: true
+  when: inventory_hostname in groups['compute']
+
 - name: Buat cinder.keyring di Controller-01
   shell: |
     set -e
