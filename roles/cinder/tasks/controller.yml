@@ -1,5 +1,5 @@
 ---
-- name: Install packages for Cinder controller
+- name: Install paket untuk Cinder (Controller)
   apt:
     name:
       - cinder-api
@@ -10,7 +10,7 @@
 
 - import_tasks: ceph-keyrings.yml
 
-- name: Deploy cinder.conf for controller
+- name: Deploy cinder.conf untuk Controller
   template:
     src: cinder-controller.conf.j2
     dest: /etc/cinder/cinder.conf
@@ -24,7 +24,7 @@
 
 - import_tasks: wsgi.yml
 
-- name: Ensure services enabled and started (controller)
+- name: Pastikan services enabled dan started (Controller)
   systemd:
     name: "{{ item }}"
     state: started

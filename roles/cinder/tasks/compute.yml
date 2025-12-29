@@ -1,5 +1,5 @@
 ---
-- name: Install packages for Cinder volume node
+- name: Install paket cinder-volume
   apt:
     name:
       - cinder-volume
@@ -9,7 +9,7 @@
 
 - import_tasks: ceph-keyrings.yml
 
-- name: Deploy cinder.conf for compute
+- name: Deploy cinder.conf untuk Compute
   template:
     src: cinder-compute.conf.j2
     dest: /etc/cinder/cinder.conf
@@ -19,7 +19,7 @@
   notify:
     - Restart cinder-volume
 
-- name: Ensure cinder-volume enabled and started
+- name: Pastikan cinder-volume enabled dan started
   systemd:
     name: cinder-volume
     state: started

@@ -1,12 +1,12 @@
 ---
-- name: Ensure service project exists (best-effort)
+- name: Pastikan service project ada
   shell: |
     . {{ admin_openrc_path }} && openstack project show service >/dev/null 2>&1
   args:
     executable: /bin/bash
   changed_when: false
 
-- name: Create cinder user (best-effort)
+- name: Buat user Cinder
   shell: |
     . {{ admin_openrc_path }} && \
     openstack user show cinder >/dev/null 2>&1 || \
@@ -14,7 +14,7 @@
   args:
     executable: /bin/bash
 
-- name: Add admin role to cinder user in service project (best-effort)
+- name: Berikan admin role ke user Cinder di service project
   shell: |
     . {{ admin_openrc_path }} && \
     openstack role add --project service --user cinder admin || true
@@ -22,7 +22,7 @@
     executable: /bin/bash
   changed_when: false
 
-- name: Create volume services (best-effort)
+- name: Buat service volumev3
   shell: |
     . {{ admin_openrc_path }} && \
     openstack service show cinderv3 >/dev/null 2>&1 || \
@@ -30,7 +30,7 @@
   args:
     executable: /bin/bash
 
-- name: Create volumev3 endpoints (best-effort)
+- name: Buat volumev3 endpoints (Public)
   shell: |
     . {{ admin_openrc_path }} && \
     openstack endpoint list --service cinderv3 --interface public -f value -c ID | grep -q . || \
@@ -38,7 +38,7 @@
   args:
     executable: /bin/bash
 
-- name: Create volumev3 internal endpoint (best-effort)
+- name: Buat volumev3 endpoint (Internal)
   shell: |
     . {{ admin_openrc_path }} && \
     openstack endpoint list --service cinderv3 --interface internal -f value -c ID | grep -q . || \
@@ -46,7 +46,7 @@
   args:
     executable: /bin/bash
 
-- name: Create volumev3 admin endpoint (best-effort)
+- name: Buat volumev3 endpoint (Admin)
   shell: |
     . {{ admin_openrc_path }} && \
     openstack endpoint list --service cinderv3 --interface admin -f value -c ID | grep -q . || \

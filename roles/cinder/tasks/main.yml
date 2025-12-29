@@ -1,8 +1,8 @@
 ---
-- name: Include controller tasks
+- name: Include task Controller
   import_tasks: controller.yml
   when: inventory_hostname in groups['controllers']
 
-- name: Include compute tasks
+- name: Include task Compute
   import_tasks: compute.yml
   when: inventory_hostname in groups['compute']

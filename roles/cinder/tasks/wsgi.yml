@@ -1,5 +1,5 @@
 ---
-- name: Deploy cinder-wsgi apache config
+- name: Deploy konfigurasi cinder-wsgi apache2
   template:
     src: cinder-wsgi.conf.j2
     dest: /etc/apache2/conf-available/cinder-wsgi.conf
@@ -8,7 +8,7 @@
     mode: "0644"
   notify: Reload apache2
 
-- name: Enable cinder-wsgi apache config
+- name: Enable konfigurasi cinder-wsgi apache2
   command: a2enconf cinder-wsgi
   args:
     creates: /etc/apache2/conf-enabled/cinder-wsgi.conf

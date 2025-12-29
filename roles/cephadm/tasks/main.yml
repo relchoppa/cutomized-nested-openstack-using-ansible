@@ -1,4 +1,7 @@
 ---
+
+# Setup Cluster
+
 - name: Install dependensi Cephadm di semua controller
   ansible.builtin.apt:
     name:
@@ -71,11 +74,8 @@
   run_once: true
   become: true
 
-##############################
-# Distribusi admin.keyring  #
-##############################
+# Distribusi admin.keyring
 
-# 1. Ambil admin keyring dari bootstrap node
 - name: Ambil ceph.client.admin.keyring dari bootstrap node
   ansible.builtin.slurp:
     src: /etc/ceph/ceph.client.admin.keyring
@@ -84,7 +84,6 @@
   run_once: true
   become: true
 
-# 2. Pastikan home init5 ada di semua node (controller + compute)
 - name: Pastikan /home/init5 ada di semua node
   ansible.builtin.file:
     path: /home/init5
@@ -94,7 +93,6 @@
     mode: '0755'
   become: true
 
-# 3. Copy admin.keyring ke /home/init5 (SEMUA NODE)
 - name: Distribusikan admin.keyring ke /home/init5
   ansible.builtin.copy:
     dest: /home/init5/ceph.client.admin.keyring
@@ -104,7 +102,6 @@
     mode: '0600'
   become: true
 
-# 4. Pastikan /etc/ceph ada
 - name: Pastikan direktori /etc/ceph ada
   ansible.builtin.file:
     path: /etc/ceph
@@ -114,8 +111,7 @@
     mode: '0755'
   become: true
 
-# 5. Pindahkan admin.keyring ke /etc/ceph dengan permission FINAL
-- name: Install admin.keyring ke /etc/ceph dengan permission final
+- name: Install admin.keyring ke /etc/ceph dan set permission
   ansible.builtin.command: >
     install -o root -g root -m 0600
     /home/init5/ceph.client.admin.keyring
@@ -272,7 +268,7 @@
   run_once: true
   become: true
 
-- name: Distribusikan keyring client.glance ke semua controller
+- name: Distribusikan keyring client.glance ke semua Controller
   ansible.builtin.copy:
     dest: /etc/ceph/ceph.client.glance.keyring
     content: "{{ glance_keyring_b64.content | b64decode }}"
@@ -295,6 +291,46 @@
     mode: '0644'
     backup: yes
   become: yes
+
+# Ceph untuk Cinder
+- name: Cek daftar pool Ceph
+  ansible.builtin.command: cephadm shell -- ceph osd pool ls --format json
+  register: ceph_pool_list
+  changed_when: false
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- name: Buat pool 'backup' jika belum ada
+  ansible.builtin.command: cephadm shell -- ceph osd pool create backup 64
+  when: "'backup' not in (ceph_pool_list.stdout | from_json | list)"
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- name: Enable application rbd pada pool backup
+  ansible.builtin.command: cephadm shell -- ceph osd pool application enable backup rbd
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+  changed_when: false
+
+- name: Buat atau update user client.cinder-backup dengan caps RBD
+  ansible.builtin.command: >
+    cephadm shell -- ceph auth get-or-create client.cinder-backup
+    mon 'allow r'
+    osd 'allow class-read object_prefix rbd_children, allow rwx pool=backup'
+  register: ceph_cinder_backup_user
+  changed_when: >
+    'created' in ceph_cinder_backup_user.stdout or
+    'added' in ceph_cinder_backup_user.stdout
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- name: Export keyring client.cinder-backup di bootstrap node
+  ansible.builtin.command: >
+    cephadm shell -- ceph auth get client.cinder-backup
+    -o /etc/ceph/ceph.client.cinder-backup.keyring
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+  become: true
 
 # Debugging dan status
 

@@ -1,5 +1,5 @@
 ---
-- name: Pastikan folder staging di /home/init5 ada
+- name: Pastikan folder /home/init5 ada
   file:
     path: /home/init5
     state: directory
@@ -7,8 +7,7 @@
     group: init5
     mode: "0755"
 
-# 1) Buat keyring di controller-01 ke /home/init5 (sebagai root, output ke /home/init5)
-- name: Create/refresh cinder ceph keyring on controller-01
+- name: Buat cinder.keyring di Controller-01
   shell: |
     set -e
     ceph auth get-or-create client.{{ cinder_rbd_user }} \
@@ -21,7 +20,7 @@
     executable: /bin/bash
   when: inventory_hostname == groups['controllers'][0]
 
-- name: Create/refresh cinder-backup ceph keyring on controller-01 (controllers only)
+- name: Buat cinder-backup.keyring di Controller-01 (Hanya Controller)
   shell: |
     set -e
     ceph auth get-or-create client.{{ cinder_backup_rbd_user }} \
@@ -36,15 +35,14 @@
     - inventory_hostname == groups['controllers'][0]
     - inventory_hostname in groups['controllers']
 
-# 2) Ambil konten keyring dari controller-01 lalu copy ke /home/init5 di semua node target (tanpa menaruh ke /root)
-- name: Slurp cinder keyring content from controller-01
+- name: Ambil cinder.keyring dari Controller-01
   slurp:
     src: "/home/init5/{{ cinder_keyring_filename }}"
   delegate_to: "{{ groups['controllers'][0] }}"
   run_once: true
   register: slurped_cinder_keyring
 
-- name: Copy cinder keyring to /home/init5 on each node (via init5)
+- name: Copy cinder.keyring ke /home/init5 ke setiap node
   copy:
     content: "{{ slurped_cinder_keyring.content | b64decode }}"
     dest: "/home/init5/{{ cinder_keyring_filename }}"
@@ -52,7 +50,7 @@
     group: init5
     mode: "0600"
 
-- name: Slurp cinder-backup keyring content from controller-01
+- name: Ambil cinder-backup.keyring dari Controller-01
   slurp:
     src: "/home/init5/{{ cinder_backup_keyring_filename }}"
   delegate_to: "{{ groups['controllers'][0] }}"
@@ -60,7 +58,7 @@
   register: slurped_cinder_backup_keyring
   when: inventory_hostname in groups['controllers']
 
-- name: Copy cinder-backup keyring to /home/init5 on controllers (via init5)
+- name: Copy cinder-backup.keyring ke /home/init5 di Controller
   copy:
     content: "{{ slurped_cinder_backup_keyring.content | b64decode }}"
     dest: "/home/init5/{{ cinder_backup_keyring_filename }}"
@@ -69,8 +67,7 @@
     mode: "0600"
   when: inventory_hostname in groups['controllers']
 
-# 3) Pindahkan ke /etc/ceph + set permission final sesuai requirement Anda
-- name: Install cinder keyring into /etc/ceph with correct perms
+- name: Pindahkan cinder.keyring ke /etc/ceph dengan permission yang benar
   shell: |
     set -e
     install -d -o root -g root -m 0755 /etc/ceph
@@ -78,7 +75,7 @@
   args:
     executable: /bin/bash
 
-- name: Install cinder-backup keyring into /etc/ceph with correct perms (controllers only)
+- name: Pindahkan cinder-backup.keyring ke /etc/ceph dengan permission yang benar (Hanya Controller)
   shell: |
     set -e
     install -d -o root -g root -m 0755 /etc/ceph
