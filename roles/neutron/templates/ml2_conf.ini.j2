@@ -13,7 +13,13 @@ vni_ranges = 1:65536
 max_header_size = 38
 
 [ovn]
-ovn_nb_connection = tcp:172.31.80.155:6641,tcp:172.31.80.135:6641,tcp:172.31.80.171:6641
-ovn_sb_connection = tcp:172.31.80.155:6642,tcp:172.31.80.135:6642,tcp:172.31.80.171:6642
+ovn_nb_connection = {% for host in groups['controllers'] -%}
+tcp:{{ hostvars[host].ovn_local_ip }}:6641{% if not loop.last %},{% endif %}
+{%- endfor %}
+
+ovn_sb_connection = {% for host in groups['controllers'] -%}
+tcp:{{ hostvars[host].ovn_local_ip }}:6642{% if not loop.last %},{% endif %}
+{%- endfor %}
+
 ovn_metadata_enabled = true
 ovn_l3_scheduler = leastloaded

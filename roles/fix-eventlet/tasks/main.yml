@@ -41,4 +41,3 @@
     - nova-novncproxy
   when: inventory_hostname in groups['controllers']
   notify: restart layanan nova controller
-

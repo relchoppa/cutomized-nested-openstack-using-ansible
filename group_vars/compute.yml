@@ -34,3 +34,7 @@ rabbitmq_password: "password"
 cinder_rbd_pool: "volume"
 cinder_rbd_user: "cinder"
 cinder_rbd_ceph_conf: "/etc/ceph/ceph.conf"
+
+# Keyring file names (dibuat dan didistribusikan lewat /home/init5)
+cinder_keyring_filename: "ceph.client.cinder.keyring"
+cinder_backup_keyring_filename: "ceph.client.cinder-backup.keyring"

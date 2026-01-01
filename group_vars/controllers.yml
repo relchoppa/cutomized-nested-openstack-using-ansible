@@ -97,7 +97,7 @@ ovn_install_central: true
 ovn_local_ip: "{{ ansible_host }}"
 
 # Set true hanya ketika pertama kali deploy, seterusnya false
-ovn_force_rebootstrap: false
+ovn_force_rebootstrap: true
 
 ###########################
 ##   ProxySQL Cluster    ##

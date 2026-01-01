@@ -12,6 +12,7 @@
 - hosts: controllers
   become: true
   serial: 1
+  tags: stage1
 
   roles:
     - ovs-ovn
@@ -34,6 +35,7 @@
 - hosts: controllers
   become: true
   serial: 1
+  tags: stage2
 
   roles:
     - keystone
@@ -47,6 +49,17 @@
     - fix-eventlet
 
   post_tasks:
+    - name: Tunggu Keystone API siap (HTTP v3)
+      uri:
+        url: "http://{{ keystone_vip }}:5000/v3"
+        method: GET
+        status_code: [200, 300]
+      register: keystone_ready
+      retries: 30
+      delay: 3
+      until: keystone_ready.status in [200, 300]
+      run_once: true
+
     - name: Bootstrap Glance API (Hanya Controller-01)
       include_tasks: roles/glance/tasks/bootstrap.yml
       when: inventory_hostname == groups['controllers'][0]
@@ -62,6 +75,7 @@
 # STAGE 3 — Computes
 - hosts: compute
   become: true
+  tags: stage3
 
   roles:
     - ovs-ovn

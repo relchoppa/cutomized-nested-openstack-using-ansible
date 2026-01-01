@@ -1,4 +1,29 @@
 ---
+- name: Pre-create group glance
+  group:
+    name: glance
+    gid: 64062
+    system: yes
+
+- name: Cek apakah ada user glance
+  user:
+    name: glance
+    uid: 64062
+    group: glance
+    system: yes
+    shell: /usr/sbin/nologin
+    create_home: no
+
+- name: Pre-create glance user
+  user:
+    name: glance
+    uid: 64062
+    group: glance
+    system: yes
+    shell: /usr/sbin/nologin
+    create_home: no
+  when: glance_user.ansible_facts.getent_passwd.glance is not defined
+
 - name: Install Glance dan Ceph Client
   ansible.builtin.package:
     name:
@@ -27,6 +52,59 @@
     mode: "0640"
   notify: Restart glance-api
   tags: glance
+
+- name: Deploy glance.conf
+  ansible.builtin.template:
+    src: glance-api.conf.j2
+    dest: /etc/glance/glance.conf
+    owner: root
+    group: glance
+    mode: "0640"
+  notify: Restart glance-api
+  tags: glance
+
+- name: Fix ownership /etc/glance
+  ansible.builtin.file:
+    path: /etc/glance
+    owner: root
+    group: glance
+    recurse: yes
+  tags: glance
+
+- name: Fix ownership file konfig glance
+  ansible.builtin.file:
+    path: "{{ item }}"
+    owner: root
+    group: glance
+    mode: "0640"
+  loop:
+    - /etc/glance/glance-cache.conf
+    - /etc/glance/glance-scrubber.conf
+    - /etc/glance/rootwrap.conf
+  tags: glance
+
+- name: Pastikan direktori override systemd glance-api ada
+  ansible.builtin.file:
+    path: /etc/systemd/system/glance-api.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  tags: glance
+
+- name: Override WorkingDirectory glance-api (Hindari ~)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/glance-api.service.d/override.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Service]
+      WorkingDirectory=/
+  tags: glance
+  notify:
+    - Reload systemd
+    - Restart glance-api
 
 - name: Enable dan start glance-api service
   ansible.builtin.service:

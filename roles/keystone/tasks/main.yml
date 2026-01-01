@@ -1,4 +1,30 @@
 ---
+- name: Install software-properties-common
+  apt:
+    name: software-properties-common
+    state: present
+    update_cache: yes
+
+- name: Tambahkan Ubuntu Cloud Archive Dalmatian (Noble)
+  command: add-apt-repository -y cloud-archive:dalmatian
+  args:
+    creates: /etc/apt/sources.list.d/cloudarchive-dalmatian.list
+
+
+#- name: Tambahkan Ubuntu Cloud Archive Dalmatian (Noble)
+#  ansible.builtin.apt_repository:
+#    repo: >
+#      deb http://ubuntu-cloud.archive.canonical.com/ubuntu
+#      noble-updates/dalmatian main
+#    filename: cloud-archive-dalmatian
+#    state: present
+#  register: apt_repo_result
+
+- name: Update cache APT
+  ansible.builtin.apt:
+    update_cache: yes
+    cache_valid_time: 3600
+
 - name: Instal paket Keystone dan Apache
   ansible.builtin.package:
     name:
@@ -29,17 +55,17 @@
     - /etc/apache2/conf-enabled/keystone-wsgi.conf
     - /etc/apache2/conf-enabled/keystone-wsgi-public.conf
     - /etc/apache2/conf-enabled/keystone-wsgi-admin.conf
-    - /etc/apache2/sites-available/keystone.conf
-    - /etc/apache2/sites-enabled/keystone.conf
+#    - /etc/apache2/sites-available/keystone.conf
+#    - /etc/apache2/sites-enabled/keystone.conf
     - /etc/apache2/sites-available/keystone-wsgi.conf
     - /etc/apache2/sites-enabled/keystone-wsgi.conf
   ignore_errors: true
   notify: Restart Apache
 
-- name: Hapus semua symlinks konfigurasi bawaan Keystone
-  ansible.builtin.shell: "find /etc/apache2 -type l -name '*keystone*' -delete"
-  ignore_errors: true
-  notify: Restart Apache
+#- name: Hapus semua symlinks konfigurasi bawaan Keystone
+#  ansible.builtin.shell: "find /etc/apache2 -type l -name '*keystone*' -delete"
+#  ignore_errors: true
+#  notify: Restart Apache
 
 - name: Konfigurasi Apache agar listen pada IP internal node
   ansible.builtin.template:
@@ -82,18 +108,18 @@
   ignore_errors: true
   notify: Restart Apache
 
-- name: Deploy Keystone WSGI wrapper
-  ansible.builtin.template:
-    src: keystone-wsgi-wrapper.py.j2
-    dest: /usr/local/bin/keystone-wsgi-public-wrapper
-    owner: keystone
-    group: keystone
-    mode: '0755'
+#- name: Deploy Keystone WSGI wrapper
+#  ansible.builtin.template:
+#    src: keystone-wsgi-wrapper.py.j2
+#    dest: /usr/local/bin/keystone-wsgi-public-wrapper
+#    owner: keystone
+#    group: keystone
+#    mode: '0755'
 
-- name: Deploy file VHost Keystone (wsgi-keystone.conf)
+- name: Deploy file VHost Keystone (keystone.conf)
   ansible.builtin.template:
     src: wsgi-keystone.conf.j2
-    dest: /etc/apache2/sites-available/wsgi-keystone.conf
+    dest: /etc/apache2/sites-available/keystone.conf
     owner: root
     group: root
     mode: '0644'
@@ -101,13 +127,13 @@
 
 - name: Hapus symlink lama sebelum enable site
   ansible.builtin.file:
-    path: /etc/apache2/sites-enabled/wsgi-keystone.conf
+    path: /etc/apache2/sites-enabled/keystone.conf
     state: absent
   ignore_errors: true
   notify: Restart Apache
 
 - name: Aktifkan VHost Keystone secara konsisten di semua node
-  ansible.builtin.command: a2ensite wsgi-keystone
+  ansible.builtin.command: a2ensite keystone
   register: keystone_vhost_enable
   changed_when: true
   notify: Restart Apache
