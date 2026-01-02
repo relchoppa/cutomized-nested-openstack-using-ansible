@@ -111,7 +111,7 @@
     owner: root
     group: root
     mode: "0644"
-  notify: Apply netplan
+  notify: Menerapkan konfigurasi penyesuaian netplan
 
 - name: Memastikan bridge ada
   command: "ovs-vsctl br-exists {{ external_bridge }}"

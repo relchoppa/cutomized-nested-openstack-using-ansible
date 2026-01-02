@@ -5,6 +5,36 @@
     state: present
     update_cache: yes
 
+- name: Disable unattended-upgrades untuk mencegah lock dpkg
+  block:
+
+    - name: Stop unattended-upgrades service
+      ansible.builtin.service:
+        name: unattended-upgrades
+        state: stopped
+        enabled: false
+      ignore_errors: true
+
+    - name: Kill proses unattended-upgrades jika masih berjalan
+      ansible.builtin.shell: |
+        pgrep -f unattended-upgrades && pkill -f unattended-upgrades || true
+      args:
+        executable: /bin/bash
+
+    - name: Tunggu dpkg lock dilepas
+      ansible.builtin.wait_for:
+        path: /var/lib/dpkg/lock-frontend
+        state: absent
+        timeout: 300
+
+    - name: Tunggu apt lock dilepas
+      ansible.builtin.wait_for:
+        path: /var/lib/apt/lists/lock
+        state: absent
+        timeout: 300
+
+  when: ansible_os_family == "Debian"
+
 - name: Tambahkan Ubuntu Cloud Archive Dalmatian (Noble)
   command: add-apt-repository -y cloud-archive:dalmatian
   args:
