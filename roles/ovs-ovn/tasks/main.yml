@@ -113,6 +113,8 @@
     mode: "0644"
   notify: Menerapkan konfigurasi penyesuaian netplan
 
+- meta: flush_handlers
+
 - name: Memastikan bridge ada
   command: "ovs-vsctl br-exists {{ external_bridge }}"
   register: br_exists

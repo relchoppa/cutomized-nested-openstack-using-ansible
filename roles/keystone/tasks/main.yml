@@ -5,33 +5,64 @@
     state: present
     update_cache: yes
 
-- name: Disable unattended-upgrades untuk mencegah lock dpkg
+- name: Disable unattended-upgrades dan apt otomatis untuk mencegah lock dpkg
   block:
 
-    - name: Stop unattended-upgrades service
-      ansible.builtin.service:
+    - name: Stop dan disable unattended-upgrades
+      ansible.builtin.systemd:
         name: unattended-upgrades
         state: stopped
         enabled: false
+        masked: true
       ignore_errors: true
 
-    - name: Kill proses unattended-upgrades jika masih berjalan
+    - name: Stop dan mask apt daily services
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+        masked: true
+      loop:
+        - apt-daily.service
+        - apt-daily-upgrade.service
+      ignore_errors: true
+
+    - name: Stop apt daily timers
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+      loop:
+        - apt-daily.timer
+        - apt-daily-upgrade.timer
+      ignore_errors: true
+
+    - name: Pastikan tidak ada unattended-upgrades berjalan
       ansible.builtin.shell: |
-        pgrep -f unattended-upgrades && pkill -f unattended-upgrades || true
+        pkill -f '^/usr/bin/unattended-upgrades$' || true
       args:
         executable: /bin/bash
+      changed_when: false
 
-    - name: Tunggu dpkg lock dilepas
-      ansible.builtin.wait_for:
-        path: /var/lib/dpkg/lock-frontend
-        state: absent
-        timeout: 300
+    - name: Tunggu dpkg lock benar-benar dilepas
+      ansible.builtin.shell: |
+        while fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1; do
+          sleep 3
+        done
+      args:
+        executable: /bin/bash
+      timeout: 300
+      changed_when: false
 
-    - name: Tunggu apt lock dilepas
-      ansible.builtin.wait_for:
-        path: /var/lib/apt/lists/lock
-        state: absent
-        timeout: 300
+    - name: Tunggu apt lists lock benar-benar dilepas
+      ansible.builtin.shell: |
+        while fuser /var/lib/apt/lists/lock >/dev/null 2>&1; do
+          sleep 3
+        done
+      args:
+        executable: /bin/bash
+      timeout: 300
+      changed_when: false
 
   when: ansible_os_family == "Debian"
 
