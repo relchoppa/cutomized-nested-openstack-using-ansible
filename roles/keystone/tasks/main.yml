@@ -222,6 +222,8 @@
     mode: '0600'
     remote_src: true
 
+- meta: flush_handlers
+
 - name: Tunggu sampai Keystone API via VIP siap
   wait_for:
     host: "{{ keystone_vip }}"
