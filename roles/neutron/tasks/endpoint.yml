@@ -17,6 +17,17 @@
   args:
     executable: /bin/bash
 
+- name: Tunggu user neutron benar-benar usable
+  ansible.builtin.shell: |
+    source /root/admin-openrc
+    openstack user show neutron
+  args:
+    executable: /bin/bash
+  register: neutron_user_ready
+  retries: 10
+  delay: 3
+  until: neutron_user_ready.rc == 0
+
 - name: Cek role Neutron user di service project
   ansible.builtin.shell: |
     source /root/admin-openrc
@@ -31,9 +42,13 @@
   ansible.builtin.shell: |
     source /root/admin-openrc
     openstack role add --project service --user neutron admin
-  when: "'admin' not in neutron_role_check.stdout"
   args:
     executable: /bin/bash
+  register: neutron_role_add
+  retries: 5
+  delay: 5
+  until: neutron_role_add.rc == 0
+  when: "'admin' not in neutron_role_check.stdout"
 
 - name: Cek Neutron service
   ansible.builtin.shell: |

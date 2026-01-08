@@ -1,11 +1,14 @@
 ---
-- name: Tunggu Keystone via VIP benar-benar siap
-  ansible.builtin.wait_for:
-    host: "{{ keystone_vip }}"
-    port: 5000
-    timeout: 120
-    delay: 2
-    state: started
+- name: Tunggu Keystone API benar-benar READY (HTTP 200 /v3)
+  ansible.builtin.uri:
+    url: "http://{{ keystone_vip }}:5000/v3"
+    method: GET
+    status_code: 200
+    return_content: yes
+  register: keystone_http_ready
+  retries: 30
+  delay: 5
+  until: keystone_http_ready.status == 200
 
 - name: Jalankan konfigurasi Placement di semua Controller
   import_tasks: controller.yml

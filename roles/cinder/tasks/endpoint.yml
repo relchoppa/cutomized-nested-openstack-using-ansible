@@ -1,4 +1,19 @@
 ---
+- name: Tunggu Apache settle
+  pause:
+    seconds: 10
+
+- name: Tunggu Keystone API benar-benar siap
+  ansible.builtin.uri:
+    url: "http://{{ keystone_vip }}:5000/v3"
+    method: GET
+    status_code: 200
+    return_content: yes
+  register: keystone_http_ready
+  retries: 30
+  delay: 5
+  until: keystone_http_ready.status == 200
+
 - name: Pastikan service project ada
   shell: |
     . {{ admin_openrc_path }} && openstack project show service >/dev/null 2>&1
@@ -14,13 +29,16 @@
   args:
     executable: /bin/bash
 
-- name: Berikan admin role ke user Cinder di service project
+- name: Berikan admin role ke user Cinder di project service
   shell: |
-    . {{ admin_openrc_path }} && \
-    openstack role add --project service --user cinder admin || true
+    . {{ admin_openrc_path }} &&
+    openstack role add --project service --user cinder admin
   args:
     executable: /bin/bash
-  changed_when: false
+  register: cinder_role_add
+  retries: 5
+  delay: 5
+  until: cinder_role_add.rc == 0
 
 - name: Buat service volumev3
   shell: |

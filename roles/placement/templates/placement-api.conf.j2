@@ -1,7 +1,7 @@
 <VirtualHost {{ ansible_host }}:8778>
     WSGIDaemonProcess placement processes=3 threads=1 user=placement group=placement display-name=%{GROUP}
     WSGIProcessGroup placement
-    WSGIScriptAlias /v3 /usr/bin/placement-api
+    WSGIScriptAlias / /usr/bin/placement-api
 
     ErrorLog /var/log/apache2/placement_error.log
     CustomLog /var/log/apache2/placement_access.log combined

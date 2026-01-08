@@ -1,4 +1,20 @@
 ---
+- meta: flush_handlers
+
+- name: Tunggu Apache settle
+  pause:
+    seconds: 10
+
+- name: Tunggu Keystone API READY (HTTP 200)
+  ansible.builtin.uri:
+    url: "http://{{ keystone_vip }}:5000/v3"
+    method: GET
+    status_code: 200
+  register: keystone_ready
+  retries: 30
+  delay: 5
+  until: keystone_ready.status == 200
+
 - name: Cek Placement user
   ansible.builtin.shell: |
     source /root/admin-openrc
@@ -12,10 +28,22 @@
 - name: Buat Placement user (Jika tidak ada)
   ansible.builtin.shell: |
     source /root/admin-openrc
-    openstack user create --domain Default --password {{ placement_keystone_password }} placement
-  when: placement_user_check.rc != 0
+    openstack user create --domain Default --password password placement
   args:
     executable: /bin/bash
+  register: placement_user_create
+  retries: 5
+  delay: 5
+  until: placement_user_create.rc == 0
+  when: placement_user_check.rc != 0
+
+#- name: Buat Placement user (Jika tidak ada)
+#  ansible.builtin.shell: |
+#    source /root/admin-openrc
+#    openstack user create --domain Default --password {{ placement_keystone_password }} placement
+#  when: placement_user_check.rc != 0
+#  args:
+#    executable: /bin/bash
 
 - name: Berikan role admin untuk Placement user di project service
   ansible.builtin.shell: |
