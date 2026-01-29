@@ -20,6 +20,8 @@
   args:
     creates: /etc/keystone/credential-keys/0
 
+- meta: flush_handlers
+
 - name: Tunggu Keystone API benar-benar siap
   ansible.builtin.uri:
     url: "http://{{ keystone_vip }}:5000/v3"

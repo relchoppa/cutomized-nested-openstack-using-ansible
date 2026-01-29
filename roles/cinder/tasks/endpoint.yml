@@ -1,4 +1,18 @@
 ---
+- name: Sync Cinder DB (Hanya controller-01)
+  ansible.builtin.import_tasks: db-sync.yml
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- name: Tandai sudah Sync DB
+  ansible.builtin.file:
+    path: /var/lib/cinder/.db_synced
+    state: touch
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- meta: flush_handlers
+
 - name: Tunggu Apache settle
   pause:
     seconds: 10

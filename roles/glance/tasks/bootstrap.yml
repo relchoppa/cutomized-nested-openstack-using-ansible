@@ -126,3 +126,4 @@
   args:
     executable: /bin/bash
 
+- meta: flush_handlers
