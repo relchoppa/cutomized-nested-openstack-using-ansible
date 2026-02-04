@@ -85,3 +85,9 @@ rabbit_durable_queues = true
 rabbit_transient_queues = false
 heartbeat_timeout_threshold = 60
 heartbeat_rate = 2
+
+[servicegroup]
+servicegroup_driver = mc
+
+[memcached]
+servers = controller-01:11211,controller-02:11211,controller-03:11211

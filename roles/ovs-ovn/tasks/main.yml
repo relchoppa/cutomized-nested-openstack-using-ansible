@@ -282,9 +282,9 @@
       ExecStop=
       ExecStop=/bin/true
 
-      # Jangan inject OVN_CTL_OPTS ke northd
+      # Boleh override ExecStart, tapi sertakan OVN_NORTHD_OPTS
       ExecStart=
-      ExecStart=/usr/share/ovn/scripts/ovn-ctl start_northd --ovn-manage-ovsdb=no --no-monitor
+      ExecStart=/usr/share/ovn/scripts/ovn-ctl start_northd --ovn-manage-ovsdb=no --no-monitor $OVN_NORTHD_OPTS
   when: inventory_hostname in groups['controllers']
   notify: Reload systemd
 
