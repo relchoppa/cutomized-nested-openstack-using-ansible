@@ -14,7 +14,11 @@ auth_strategy = keystone
 
 [database]
 connection = mysql+pymysql://cinder:password@vip.internal:6033/cinder
-max_retries = -1
+max_retries = 10
+retry_interval = 10
+max_pool_size = 50
+max_overflow = 100
+pool_timeout = 30
 
 [keystone_authtoken]
 www_authenticate_uri = http://vip.internal:5000
