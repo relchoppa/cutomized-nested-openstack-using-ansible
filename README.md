@@ -1,4 +1,4 @@
-# OpenStack Multi-Node Deployment with Ansible
+# Customized OpenStack Multi-Node Deployment with Ansible
 
 Ansible playbooks for deploying a highly available, multi-node OpenStack cluster, with Ceph (via cephadm) as the storage backend.
 
