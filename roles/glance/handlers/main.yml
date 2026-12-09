@@ -1,4 +1,8 @@
 ---
+- name: Reload systemd
+  ansible.builtin.command: systemctl daemon-reexec
+  become: true
+
 - name: Restart glance-api
   ansible.builtin.service:
     name: glance-api

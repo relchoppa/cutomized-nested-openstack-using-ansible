@@ -1,10 +1,19 @@
-<VirtualHost *:80>
+<VirtualHost {{ ansible_host }}:80>
     ServerName {{ inventory_hostname }}
 
     # Proses WSGI untuk Horizon
-    WSGIDaemonProcess horizon user=horizon group=horizon processes=3 threads=10 display-name=%{GROUP}
+    WSGIDaemonProcess horizon \
+    user=horizon \
+    group=horizon \
+    processes=3 \
+    threads=15 \
+    python-home=/usr \
+    python-path=/usr/share/openstack-dashboard \
+    lang=C.UTF-8 \
+    locale=C.UTF-8 \
+    display-name=%{GROUP}
     WSGIProcessGroup horizon
-    WSGIApplicationGroup %{GLOBAL}
+    WSGIApplicationGroup %{RESOURCE}
 
     # Entry point WSGI Horizon (BENAR → wsgi.py)
     WSGIScriptAlias /horizon /usr/share/openstack-dashboard/openstack_dashboard/wsgi.py

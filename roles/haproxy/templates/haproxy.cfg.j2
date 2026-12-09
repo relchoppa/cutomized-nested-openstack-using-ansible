@@ -4,6 +4,8 @@ global
     daemon
     stats socket /run/haproxy/admin.sock mode 600 level admin
     tune.ssl.default-dh-param 2048
+    tune.bufsize 65536
+    tune.maxrewrite 8192
 
 defaults
     mode http
@@ -11,8 +13,9 @@ defaults
     option httplog
     option dontlognull
     timeout connect 10s
-    timeout client  1m
-    timeout server  1m
+    timeout client  30m
+    timeout server  30m
+    timeout http-request 30m
 
 listen stats
     bind *:8088
@@ -33,20 +36,20 @@ listen horizon
     server {{ host }} {{ hostvars[host].ansible_host }}:80 check inter 2s fall 3 rise 2
 {% endfor %}
 
-listen keystone_api
+listen keystone
     bind 172.31.80.100:5000
     bind 172.31.249.100:5000
     mode http
     balance source
     option httpchk GET /v3/
-    http-check expect status 200
+    http-check expect rstatus (2|3|4)[0-9][0-9]
     option tcpka
     option tcplog
 {% for host in groups['controllers'] %}
     server {{ host }} {{ hostvars[host].galera_ip }}:5000 check inter 2s fall 3 rise 2
 {% endfor %}
 
-listen neutron_api
+listen neutron
     bind 172.31.80.100:9696
     bind 172.31.249.100:9696
     mode http
@@ -59,7 +62,7 @@ listen neutron_api
     server {{ host }} {{ hostvars[host].galera_ip }}:9696 check inter 2s fall 3 rise 2
 {% endfor %}
 
-listen nova_compute_api
+listen nova
     bind 172.31.80.100:8774
     bind 172.31.249.100:8774
     mode http
@@ -72,7 +75,7 @@ listen nova_compute_api
     server {{ host }} {{ hostvars[host].galera_ip }}:8774 check inter 2s fall 3 rise 2
 {% endfor %}
 
-listen placement_api
+listen placement
     bind 172.31.80.100:8778
     bind 172.31.249.100:8778
     mode http
@@ -85,15 +88,20 @@ listen placement_api
     server {{ host }} {{ hostvars[host].galera_ip }}:8778 check inter 2s fall 3 rise 2
 {% endfor %}
 
-listen glance_api
+listen glance
     bind 172.31.80.100:9292
     bind 172.31.249.100:9292
     mode http
     balance source
     option httpchk GET /healthcheck
     http-check expect status 200
+    option http-buffer-request
+    timeout client  30m
+    timeout server  30m
+    timeout connect 10s
     option tcpka
-    option tcplog
+    option httplog
+    log global
 {% for host in groups['controllers'] %}
     server {{ host }} {{ hostvars[host].galera_ip }}:9292 check inter 2s fall 3 rise 2
 {% endfor %}
@@ -105,6 +113,23 @@ listen nova_novncproxy
     balance source
 {% for host in groups['controllers'] %}
     server {{ host }} {{ hostvars[host].galera_ip }}:6080 check inter 2s fall 3 rise 2
+{% endfor %}
+
+listen cinder
+    bind 172.31.80.100:8776
+    bind 172.31.249.100:8776
+    mode http
+    balance source
+    option httpchk GET /
+    http-check expect rstatus (2|3|4)[0-9][0-9]
+    timeout client  30m
+    timeout server  30m
+    timeout connect 10s
+    option tcpka
+    option httplog
+    log global
+{% for host in groups['controllers'] %}
+    server {{ host }} {{ hostvars[host].galera_ip }}:8776 check inter 2s fall 3 rise 2
 {% endfor %}
 
 #frontend fe_amqp

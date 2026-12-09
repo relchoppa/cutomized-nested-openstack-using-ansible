@@ -1,5 +1,12 @@
 ---
 - name: Restart haproxy
-  service:
+  ansible.builtin.service:
     name: haproxy
     state: restarted
+
+- name: Start Apache setelah HAProxy bind
+  service:
+    name: apache2
+    state: started
+    enabled: true
+  when: apache2_exists.rc == 0

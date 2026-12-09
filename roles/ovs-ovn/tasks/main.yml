@@ -17,6 +17,19 @@
     state: present
   when: ovn_install_central | default(true) | bool
 
+- name: Pastikan group openvswitch ada
+  group:
+    name: openvswitch
+    system: true
+
+- name: Tambahkan user nova ke group openvswitch
+  user:
+    name: nova
+    groups: openvswitch
+    append: true
+  when: inventory_hostname in groups['compute']
+
+
 #- name: Deploy /etc/default/ovn-host
 #  template:
 #    src: ovn-host.defaults.j2
@@ -98,7 +111,9 @@
     owner: root
     group: root
     mode: "0644"
-  notify: Apply netplan
+  notify: Menerapkan konfigurasi penyesuaian netplan
+
+- meta: flush_handlers
 
 - name: Memastikan bridge ada
   command: "ovs-vsctl br-exists {{ external_bridge }}"
@@ -137,6 +152,21 @@
     state: started
     enabled: true
 
+- name: Tunggu db.sock OVS
+  wait_for:
+    path: /var/run/openvswitch/db.sock
+    state: present
+    timeout: 30
+  when: inventory_hostname in groups['compute']
+
+- name: Set ownership db.sock agar bisa diakses Nova
+  file:
+    path: /var/run/openvswitch/db.sock
+    owner: root
+    group: openvswitch
+    mode: "0770"
+  when: inventory_hostname in groups['compute']
+
 - name: Enable & start OVN host
   systemd:
     name: ovn-host
@@ -144,7 +174,29 @@
     enabled: true
   when: ovn_install_host | default(true) | bool
 
-- name: Set external_ids pada controller agar muncul sebagai OVN chassis
+- name: Set external_ids pada Compute agar muncul sebagai OVN chassis
+  command: >
+    ovs-vsctl set open .
+      external-ids:system-id="{{ inventory_hostname }}"
+      external-ids:hostname="{{ inventory_hostname }}"
+      external-ids:ovn-encap-type=geneve
+      external-ids:ovn-encap-ip="{{ ovn_local_ip }}"
+      external-ids:ovn-remote="{{ ovn_sb_remotes_controller }}"
+      external-ids:ovn-bridge-mappings="{{ ovn_physnet }}:{{ external_bridge }}"
+  when:
+    - inventory_hostname in groups['compute']
+    - ovn_install_host | default(true) | bool
+  changed_when: false
+
+- name: Start OVN Controller (Hanya Compute)
+  systemd:
+    name: ovn-controller
+    state: started
+    enabled: true
+  when:
+    - inventory_hostname in groups['compute']
+
+- name: Set external_ids pada Controller agar muncul sebagai OVN chassis
   command: >
     ovs-vsctl set open . 
       external-ids:system-id="{{ inventory_hostname }}"
@@ -185,32 +237,63 @@
     - inventory_hostname in groups['controllers']
     - configure_ovn_central | default(true) | bool
 
-- name: Start ovn-ovsdb-server services
-  systemd:
+- name: Start ovn-ovsdb-server services (Hanya Controller)
+  service:
     name: "{{ item }}"
     state: started
     enabled: true
   loop:
     - ovn-ovsdb-server-nb
     - ovn-ovsdb-server-sb
+  when: inventory_hostname in groups['controllers']
 
-- name: Tunggu socket ovnnb_db.ctl
+- name: Tunggu socket ovnnb_db.ctl (Hanya Controller)
   wait_for:
     path: /var/run/ovn/ovnnb_db.ctl
     state: present
     timeout: 60
+  when: inventory_hostname in groups['controllers']
 
-- name: Tunggu socket ovnsb_db.ctl
+- name: Tunggu socket ovnsb_db.ctl (Hanya Controller)
   wait_for:
     path: /var/run/ovn/ovnsb_db.ctl
     state: present
     timeout: 60
+  when: inventory_hostname in groups['controllers']
 
-- name: Start ovn-northd
+- name: Buat drop-in directory untuk ovn-northd
+  file:
+    path: /etc/systemd/system/ovn-northd.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: inventory_hostname in groups['controllers']
+
+- name: Override ovn-northd agar tidak mematikan NB/SB DB
+  copy:
+    dest: /etc/systemd/system/ovn-northd.service.d/10-ha-safe.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Service]
+      # Jangan pernah stop DB saat northd stop/restart
+      ExecStop=
+      ExecStop=/bin/true
+
+      # Boleh override ExecStart, tapi sertakan OVN_NORTHD_OPTS
+      ExecStart=
+      ExecStart=/usr/share/ovn/scripts/ovn-ctl start_northd --ovn-manage-ovsdb=no --no-monitor $OVN_NORTHD_OPTS
+  when: inventory_hostname in groups['controllers']
+  notify: Reload systemd
+
+- name: Start ovn-northd (Hanya Controller)
   systemd:
     name: ovn-northd
     state: started
     enabled: true
+  when: inventory_hostname in groups['controllers']
 
 - import_tasks: ovn-gateway.yml
   when:

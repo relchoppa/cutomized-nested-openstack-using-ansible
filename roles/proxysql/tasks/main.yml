@@ -34,6 +34,14 @@
     state: started
     enabled: yes
 
+- name: Tunggu ProxySQL admin port siap
+  wait_for:
+    host: 127.0.0.1
+    port: 6032
+    delay: 2
+    timeout: 60
+  when: inventory_hostname == groups['controllers'][0]
+
 - name: Buat ProxySQL Cluster runtime dan tambah node Galera (Hanya di Controller-01)
   shell: |
     mysql -u admin -padmin -h 127.0.0.1 -P6032 --ssl=0 <<'SQL'

@@ -7,6 +7,18 @@
   ansible.builtin.import_tasks: compute.yml
   when: "'compute' in group_names"
 
+- name: Tunggu Neutron API benar-benar siap
+  ansible.builtin.uri:
+    url: "http://{{ keystone_vip }}:9696/v2.0"
+    method: GET
+    status_code: [200, 401]
+    timeout: 10
+  register: neutron_api
+  until: neutron_api.status in [200, 401]
+  retries: 60
+  delay: 5
+  when: inventory_hostname in groups['controllers']
+
 - name: Buat default network Neutron
   import_tasks: network.yml
   when:

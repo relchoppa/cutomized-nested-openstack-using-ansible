@@ -1,0 +1,87 @@
+---
+- name: Sync Cinder DB (Hanya controller-01)
+  ansible.builtin.import_tasks: db-sync.yml
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- name: Tandai sudah Sync DB
+  ansible.builtin.file:
+    path: /var/lib/cinder/.db_synced
+    state: touch
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- meta: flush_handlers
+
+- name: Tunggu Apache settle
+  pause:
+    seconds: 10
+
+- name: Tunggu Keystone API benar-benar siap
+  ansible.builtin.uri:
+    url: "http://{{ keystone_vip }}:5000/v3"
+    method: GET
+    status_code: 200
+    return_content: yes
+  register: keystone_http_ready
+  retries: 30
+  delay: 5
+  until: keystone_http_ready.status == 200
+
+- name: Pastikan service project ada
+  shell: |
+    . {{ admin_openrc_path }} && openstack project show service >/dev/null 2>&1
+  args:
+    executable: /bin/bash
+  changed_when: false
+
+- name: Buat user Cinder
+  shell: |
+    . {{ admin_openrc_path }} && \
+    openstack user show cinder >/dev/null 2>&1 || \
+    openstack user create --domain Default --password {{ cinder_keystone_password }} cinder
+  args:
+    executable: /bin/bash
+
+- name: Berikan admin role ke user Cinder di project service
+  shell: |
+    . {{ admin_openrc_path }} &&
+    openstack role add --project service --user cinder admin
+  args:
+    executable: /bin/bash
+  register: cinder_role_add
+  retries: 5
+  delay: 5
+  until: cinder_role_add.rc == 0
+
+- name: Buat service volumev3
+  shell: |
+    . {{ admin_openrc_path }} && \
+    openstack service show cinderv3 >/dev/null 2>&1 || \
+    openstack service create --name cinderv3 --description "OpenStack Block Storage" volumev3
+  args:
+    executable: /bin/bash
+
+- name: Buat volumev3 endpoints (Public)
+  shell: |
+    . {{ admin_openrc_path }} && \
+    openstack endpoint list --service cinderv3 --interface public -f value -c ID | grep -q . || \
+    openstack endpoint create --region {{ keystone_region }} volumev3 public http://vip.internal:{{ cinder_bind_port }}/v3/%\(project_id\)s
+  args:
+    executable: /bin/bash
+
+- name: Buat volumev3 endpoint (Internal)
+  shell: |
+    . {{ admin_openrc_path }} && \
+    openstack endpoint list --service cinderv3 --interface internal -f value -c ID | grep -q . || \
+    openstack endpoint create --region {{ keystone_region }} volumev3 internal http://vip.internal:{{ cinder_bind_port }}/v3/%\(project_id\)s
+  args:
+    executable: /bin/bash
+
+- name: Buat volumev3 endpoint (Admin)
+  shell: |
+    . {{ admin_openrc_path }} && \
+    openstack endpoint list --service cinderv3 --interface admin -f value -c ID | grep -q . || \
+    openstack endpoint create --region {{ keystone_region }} volumev3 admin http://vip.internal:{{ cinder_bind_port }}/v3/%\(project_id\)s
+  args:
+    executable: /bin/bash

@@ -1,4 +1,91 @@
 ---
+- name: Install software-properties-common
+  apt:
+    name: software-properties-common
+    state: present
+    update_cache: yes
+
+- name: Disable unattended-upgrades dan apt otomatis untuk mencegah lock dpkg
+  block:
+
+    - name: Stop dan disable unattended-upgrades
+      ansible.builtin.systemd:
+        name: unattended-upgrades
+        state: stopped
+        enabled: false
+        masked: true
+      ignore_errors: true
+
+    - name: Stop dan mask apt daily services
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+        masked: true
+      loop:
+        - apt-daily.service
+        - apt-daily-upgrade.service
+      ignore_errors: true
+
+    - name: Stop apt daily timers
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+      loop:
+        - apt-daily.timer
+        - apt-daily-upgrade.timer
+      ignore_errors: true
+
+    - name: Pastikan tidak ada unattended-upgrades berjalan
+      ansible.builtin.shell: |
+        pkill -f '^/usr/bin/unattended-upgrades$' || true
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Tunggu dpkg lock benar-benar dilepas
+      ansible.builtin.shell: |
+        while fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1; do
+          sleep 3
+        done
+      args:
+        executable: /bin/bash
+      timeout: 300
+      changed_when: false
+
+    - name: Tunggu apt lists lock benar-benar dilepas
+      ansible.builtin.shell: |
+        while fuser /var/lib/apt/lists/lock >/dev/null 2>&1; do
+          sleep 3
+        done
+      args:
+        executable: /bin/bash
+      timeout: 300
+      changed_when: false
+
+  when: ansible_os_family == "Debian"
+
+- name: Tambahkan Ubuntu Cloud Archive Dalmatian (Noble)
+  command: add-apt-repository -y cloud-archive:dalmatian
+  args:
+    creates: /etc/apt/sources.list.d/cloudarchive-dalmatian.list
+
+
+#- name: Tambahkan Ubuntu Cloud Archive Dalmatian (Noble)
+#  ansible.builtin.apt_repository:
+#    repo: >
+#      deb http://ubuntu-cloud.archive.canonical.com/ubuntu
+#      noble-updates/dalmatian main
+#    filename: cloud-archive-dalmatian
+#    state: present
+#  register: apt_repo_result
+
+- name: Update cache APT
+  ansible.builtin.apt:
+    update_cache: yes
+    cache_valid_time: 3600
+
 - name: Instal paket Keystone dan Apache
   ansible.builtin.package:
     name:
@@ -9,21 +96,37 @@
     state: present
   tags: keystone
 
-- name: Hapus file konfigurasi Apache lama agar tidak konflik
+- name: Disable semua konfigurasi bawaan Keystone
+  ansible.builtin.shell: |
+    for c in keystone-wsgi-public keystone-wsgi-admin keystone; do
+        a2disconf $c 2>/dev/null || true
+    done
+  changed_when: false
+
+- name: Full cleanup seluruh konfigurasi Apache Keystone bawaan paket
   ansible.builtin.file:
     path: "{{ item }}"
     state: absent
   loop:
-    - /etc/apache2/sites-available/keystone.conf
-    - /etc/apache2/sites-enabled/keystone.conf
-    - /etc/apache2/sites-available/wsgi-keystone.conf
-    - /etc/apache2/sites-enabled/wsgi-keystone.conf
+    - /etc/apache2/conf-available/keystone.conf
+    - /etc/apache2/conf-available/keystone-wsgi.conf
+    - /etc/apache2/conf-available/keystone-wsgi-public.conf
+    - /etc/apache2/conf-available/keystone-wsgi-admin.conf
     - /etc/apache2/conf-enabled/keystone.conf
     - /etc/apache2/conf-enabled/keystone-wsgi.conf
     - /etc/apache2/conf-enabled/keystone-wsgi-public.conf
     - /etc/apache2/conf-enabled/keystone-wsgi-admin.conf
+#    - /etc/apache2/sites-available/keystone.conf
+#    - /etc/apache2/sites-enabled/keystone.conf
+    - /etc/apache2/sites-available/keystone-wsgi.conf
+    - /etc/apache2/sites-enabled/keystone-wsgi.conf
   ignore_errors: true
   notify: Restart Apache
+
+#- name: Hapus semua symlinks konfigurasi bawaan Keystone
+#  ansible.builtin.shell: "find /etc/apache2 -type l -name '*keystone*' -delete"
+#  ignore_errors: true
+#  notify: Restart Apache
 
 - name: Konfigurasi Apache agar listen pada IP internal node
   ansible.builtin.template:
@@ -66,10 +169,18 @@
   ignore_errors: true
   notify: Restart Apache
 
-- name: Deploy file VHost Keystone (wsgi-keystone.conf)
+#- name: Deploy Keystone WSGI wrapper
+#  ansible.builtin.template:
+#    src: keystone-wsgi-wrapper.py.j2
+#    dest: /usr/local/bin/keystone-wsgi-public-wrapper
+#    owner: keystone
+#    group: keystone
+#    mode: '0755'
+
+- name: Deploy file VHost Keystone (keystone.conf)
   ansible.builtin.template:
     src: wsgi-keystone.conf.j2
-    dest: /etc/apache2/sites-available/wsgi-keystone.conf
+    dest: /etc/apache2/sites-available/keystone.conf
     owner: root
     group: root
     mode: '0644'
@@ -77,13 +188,13 @@
 
 - name: Hapus symlink lama sebelum enable site
   ansible.builtin.file:
-    path: /etc/apache2/sites-enabled/wsgi-keystone.conf
+    path: /etc/apache2/sites-enabled/keystone.conf
     state: absent
   ignore_errors: true
   notify: Restart Apache
 
 - name: Aktifkan VHost Keystone secara konsisten di semua node
-  ansible.builtin.command: a2ensite wsgi-keystone
+  ansible.builtin.command: a2ensite keystone
   register: keystone_vhost_enable
   changed_when: true
   notify: Restart Apache
@@ -93,6 +204,36 @@
     path: /etc/apache2/sites-enabled/000-default.conf
     state: absent
   notify: Restart Apache
+
+- name: Deploy admin-openrc untuk root
+  ansible.builtin.template:
+    src: admin-openrc.j2
+    dest: /root/admin-openrc
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Salin admin-openrc ke user init5
+  ansible.builtin.copy:
+    src: /root/admin-openrc
+    dest: /home/init5/admin-openrc
+    owner: init5
+    group: init5
+    mode: '0600'
+    remote_src: true
+
+#- meta: flush_handlers
+
+#- name: Tunggu Keystone API benar-benar siap
+#  ansible.builtin.uri:
+#    url: "http://{{ keystone_vip }}:5000/v3"
+#    method: GET
+#    status_code: 200
+#    return_content: yes
+#  register: keystone_http_ready
+#  retries: 30
+#  delay: 5
+#  until: keystone_http_ready.status == 200
 
 - name: Jalankan bootstrap Keystone (Hanya di Controller-01)
   ansible.builtin.include_tasks: bootstrap.yml
@@ -143,7 +284,6 @@
     remote_src: true
     owner: keystone
     group: keystone
-    mode: '0700'
   notify: Restart Apache
 
 - name: Ekstrak credential keys
@@ -153,22 +293,54 @@
     remote_src: true
     owner: keystone
     group: keystone
-    mode: '0700'
   notify: Restart Apache
 
-- name: Deploy admin-openrc untuk root
-  ansible.builtin.template:
-    src: admin-openrc.j2
-    dest: /root/admin-openrc
-    owner: root
-    group: root
-    mode: '0600'
+- name: Temukan file fernet keys
+  ansible.builtin.find:
+    paths: /etc/keystone/fernet-keys
+    file_type: file
+  register: fernet_key_files
 
-- name: Salin admin-openrc ke user init5
-  ansible.builtin.copy:
-    src: /root/admin-openrc
-    dest: /home/init5/admin-openrc
-    owner: init5
-    group: init5
-    mode: '0600'
-    remote_src: true
+- name: Temukan file credential keys
+  ansible.builtin.find:
+    paths: /etc/keystone/credential-keys
+    file_type: file
+  register: credential_key_files
+
+- name: Set permission direktori fernet keys (0750)
+  ansible.builtin.file:
+    path: /etc/keystone/fernet-keys
+    state: directory
+    owner: keystone
+    group: keystone
+    mode: "0750"
+
+- name: Set permission file fernet keys (0640)
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    owner: keystone
+    group: keystone
+    mode: "0640"
+  loop: "{{ fernet_key_files.files }}"
+
+- name: Set permission direktori credential keys (0750)
+  ansible.builtin.file:
+    path: /etc/keystone/credential-keys
+    state: directory
+    owner: keystone
+    group: keystone
+    mode: "0750"
+
+- name: Set permission file credential keys (0640)
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    owner: keystone
+    group: keystone
+    mode: "0640"
+  loop: "{{ credential_key_files.files }}"
+
+- name: Tambahkan www-data ke group keystone (untuk Apache WSGI)
+  ansible.builtin.user:
+    name: www-data
+    groups: keystone
+    append: true

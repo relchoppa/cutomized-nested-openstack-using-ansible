@@ -9,7 +9,7 @@ log_dir = /var/log/glance
 {% set glance_db = (openstack_databases | selectattr('name', 'equalto', 'glance') | list).0 %}
 
 [database]
-connection = mysql+pymysql://{{ glance_db.user }}:{{ glance_db.password }}@{{ mysql_vip | default(glance_vip) }}/glance
+connection = mysql+pymysql://{{ glance_db.user }}:{{ glance_db.password }}@{{ mysql_vip | default(glance_vip) }}:6033/glance
 
 [keystone_authtoken]
 www_authenticate_uri = http://{{ keystone_vip }}:5000
@@ -33,8 +33,9 @@ service_token_roles_required = True
 flavor = keystone
 
 [glance_store]
-stores = rbd,http
+stores = rbd
 default_store = rbd
+show_image_direct_url = True
 
 rbd_store_pool = {{ glance_rbd_pool }}
 rbd_store_user = {{ glance_rbd_user }}

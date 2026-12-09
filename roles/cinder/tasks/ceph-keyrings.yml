@@ -1,0 +1,113 @@
+---
+- name: Pastikan folder /home/init5 ada
+  file:
+    path: /home/init5
+    state: directory
+    owner: init5
+    group: init5
+    mode: "0755"
+
+- name: Ambil admin.keyring dari Controller-01
+  ansible.builtin.slurp:
+    src: /etc/ceph/ceph.client.admin.keyring
+  delegate_to: "{{ groups['controllers'][0] }}"
+  run_once: true
+  register: slurped_admin_keyring
+
+- name: Copy admin.keyring ke /home/init5 di Compute
+  ansible.builtin.copy:
+    content: "{{ slurped_admin_keyring.content | b64decode }}"
+    dest: /home/init5/ceph.client.admin.keyring
+    owner: init5
+    group: init5
+    mode: "0600"
+  when: inventory_hostname in groups['compute']
+
+- name: Install admin.keyring ke /etc/ceph di Compute
+  ansible.builtin.shell: |
+    set -e
+    install -d -o root -g root -m 0755 /etc/ceph
+    install -o root -g root -m 0600 \
+      /home/init5/ceph.client.admin.keyring \
+      /etc/ceph/ceph.client.admin.keyring
+  args:
+    executable: /bin/bash
+  become: true
+  when: inventory_hostname in groups['compute']
+
+- name: Buat cinder.keyring di Controller-01
+  shell: |
+    set -e
+    ceph auth get-or-create client.{{ cinder_rbd_user }} \
+      mon 'allow r' \
+      osd 'allow class-read object_prefix rbd_children, allow rwx pool={{ cinder_rbd_pool }}' \
+      -o /home/init5/{{ cinder_keyring_filename }}
+    chown init5:init5 /home/init5/{{ cinder_keyring_filename }}
+    chmod 0600 /home/init5/{{ cinder_keyring_filename }}
+  args:
+    executable: /bin/bash
+  when: inventory_hostname == groups['controllers'][0]
+
+- name: Buat cinder-backup.keyring di Controller-01 (Hanya Controller)
+  shell: |
+    set -e
+    ceph auth get-or-create client.{{ cinder_backup_rbd_user }} \
+      mon 'allow r' \
+      osd 'allow class-read object_prefix rbd_children, allow rwx pool={{ cinder_backup_rbd_pool }}' \
+      -o /home/init5/{{ cinder_backup_keyring_filename }}
+    chown init5:init5 /home/init5/{{ cinder_backup_keyring_filename }}
+    chmod 0600 /home/init5/{{ cinder_backup_keyring_filename }}
+  args:
+    executable: /bin/bash
+  when:
+    - inventory_hostname == groups['controllers'][0]
+    - inventory_hostname in groups['controllers']
+
+- name: Ambil cinder.keyring dari Controller-01
+  slurp:
+    src: "/home/init5/{{ cinder_keyring_filename }}"
+  delegate_to: "{{ groups['controllers'][0] }}"
+  run_once: true
+  register: slurped_cinder_keyring
+
+- name: Copy cinder.keyring ke /home/init5 ke setiap node
+  copy:
+    content: "{{ slurped_cinder_keyring.content | b64decode }}"
+    dest: "/home/init5/{{ cinder_keyring_filename }}"
+    owner: init5
+    group: init5
+    mode: "0600"
+
+- name: Ambil cinder-backup.keyring dari Controller-01
+  slurp:
+    src: "/home/init5/{{ cinder_backup_keyring_filename }}"
+  delegate_to: "{{ groups['controllers'][0] }}"
+  run_once: true
+  register: slurped_cinder_backup_keyring
+  when: inventory_hostname in groups['controllers']
+
+- name: Copy cinder-backup.keyring ke /home/init5 di Controller
+  copy:
+    content: "{{ slurped_cinder_backup_keyring.content | b64decode }}"
+    dest: "/home/init5/{{ cinder_backup_keyring_filename }}"
+    owner: init5
+    group: init5
+    mode: "0600"
+  when: inventory_hostname in groups['controllers']
+
+- name: Pindahkan cinder.keyring ke /etc/ceph dengan permission yang benar
+  shell: |
+    set -e
+    install -d -o root -g root -m 0755 /etc/ceph
+    install -o cinder -g cinder -m 0600 /home/init5/{{ cinder_keyring_filename }} /etc/ceph/{{ cinder_keyring_filename }}
+  args:
+    executable: /bin/bash
+
+- name: Pindahkan cinder-backup.keyring ke /etc/ceph dengan permission yang benar (Hanya Controller)
+  shell: |
+    set -e
+    install -d -o root -g root -m 0755 /etc/ceph
+    install -o root -g cinder -m 0640 /home/init5/{{ cinder_backup_keyring_filename }} /etc/ceph/{{ cinder_backup_keyring_filename }}
+  args:
+    executable: /bin/bash
+  when: inventory_hostname in groups['controllers']

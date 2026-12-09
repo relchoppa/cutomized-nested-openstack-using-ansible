@@ -9,10 +9,10 @@ host = {{ inventory_hostname }}
 osapi_compute_listen = {{ ansible_host }}
 
 [api_database]
-connection = mysql+pymysql://nova:password@vip.internal/nova_api
+connection = mysql+pymysql://nova:password@vip.internal:6033/nova_api
 
 [database]
-connection = mysql+pymysql://nova:password@vip.internal/nova
+connection = mysql+pymysql://nova:password@vip.internal:6033/nova
 
 [api]
 auth_strategy = keystone
@@ -39,6 +39,7 @@ server_listen = {{ ansible_host }}
 server_proxyclient_address = {{ ansible_host }}
 novncproxy_port = 6080
 novncproxy_host = {{ ansible_host }}
+#novncproxy_base_url = http://vip.external:6080/vnc_auto.html
 
 [glance]
 api_servers = http://controller-01:9292,http://controller-02:9292,http://controller-03:9292
@@ -68,19 +69,25 @@ password = password
 service_metadata_proxy = true
 metadata_proxy_shared_secret = password
 
+[cinder]
+os_region_name = RegionOne
+
 [libvirt]
 virt_type = kvm
 connection_uri = qemu:///system
 
 [oslo_messaging_rabbit]
-rabbit_quorum_queue = true
-rabbit_ha_queues = false
-heartbeat_rate = 2
-heartbeat_timeout_threshold = 60
 rabbit_retry_interval = 1
-rabbit_interval_max = 30
-kombu_reconnect_delay = 1.0
-socket_timeout = 30
-rabbit_transient_quorum_queue = true
-rabbit_quorum_delivery_limit = 1
-rabbit_quorum_max_memory_length = 0
+rabbit_retry_backoff = 2
+rabbit_max_retries = 10
+rabbit_ha_queues = true
+rabbit_durable_queues = true
+rabbit_transient_queues = false
+heartbeat_timeout_threshold = 60
+heartbeat_rate = 2
+
+[servicegroup]
+servicegroup_driver = mc
+
+[memcached]
+servers = controller-01:11211,controller-02:11211,controller-03:11211

@@ -3,7 +3,9 @@
 
 # 1. Sync database hanya sekali
 - name: Jalankan keystone-manage db_sync
-  ansible.builtin.command: su -s /bin/sh -c "keystone-manage db_sync" keystone
+  ansible.builtin.command: keystone-manage db_sync
+  become: true
+  become_user: root
   args:
     creates: /var/lib/keystone/.db_synced
 
@@ -18,6 +20,19 @@
   args:
     creates: /etc/keystone/credential-keys/0
 
+- meta: flush_handlers
+
+- name: Tunggu Keystone API benar-benar siap
+  ansible.builtin.uri:
+    url: "http://{{ keystone_vip }}:5000/v3"
+    method: GET
+    status_code: 200
+    return_content: yes
+  register: keystone_http_ready
+  retries: 30
+  delay: 5
+  until: keystone_http_ready.status == 200
+
 # 3. Bootstrap Keystone (once)
 - name: Bootstrap Keystone service
   ansible.builtin.command: >
@@ -29,6 +44,21 @@
     --bootstrap-region-id {{ keystone_region }}
   args:
     creates: /var/lib/keystone/.bootstrapped
+
+- name: Tunggu pasca bootstrap Keystone
+  pause:
+    seconds: 10
+
+- name: Tunggu Keystone API benar-benar siap
+  ansible.builtin.uri:
+    url: "http://{{ keystone_vip }}:5000/v3"
+    method: GET
+    status_code: 200
+    return_content: yes
+  register: keystone_http_ready
+  retries: 30
+  delay: 5
+  until: keystone_http_ready.status == 200
 
 - name: Cek service projek
   ansible.builtin.shell: >
@@ -44,7 +74,19 @@
     openstack project create --domain Default --description "Service Project" service
   args:
     executable: /bin/bash
+  register: create_service_project
+  retries: 5
+  delay: 5
+  until: create_service_project.rc == 0
   when: service_project_check.rc != 0
+
+#- name: Buat service projek
+#  ansible.builtin.shell: >
+#    . /root/admin-openrc &&
+#    openstack project create --domain Default --description "Service Project" service
+#  args:
+#    executable: /bin/bash
+#  when: service_project_check.rc != 0
 
 # 4. Tandai sudah bootstrap
 - name: Tandai sudah bootstrap

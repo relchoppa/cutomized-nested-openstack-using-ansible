@@ -1,0 +1,62 @@
+[DEFAULT]
+debug = false
+log_dir = /var/log/cinder
+transport_url = rabbit://openstack:{{ rabbitmq_password }}@controller-01:5672,openstack:{{ rabbitmq_password }}@controller-02:5672,openstack:{{ rabbitmq_password }}@controller-03:5672/
+auth_strategy = keystone
+state_path = /var/lib/cinder
+enabled_backends = ceph
+default_volume_type = ceph
+my_ip = {{ ansible_host }}
+notification_driver = messagingv2
+
+[api]
+auth_strategy = keystone
+
+[database]
+connection = mysql+pymysql://cinder:password@vip.internal:6033/cinder
+max_retries = 10
+retry_interval = 10
+max_pool_size = 50
+max_overflow = 100
+pool_timeout = 30
+
+[keystone_authtoken]
+www_authenticate_uri = http://vip.internal:5000
+auth_url = http://vip.internal:5000/v3
+memcached_servers = controller-01:11211,controller-02:11211,controller-03:11211
+auth_type = password
+project_domain_name = Default
+user_domain_name = Default
+project_name = service
+username = cinder
+password = {{ cinder_keystone_password | default('password') }}
+interface = public
+region_name = {{ keystone_region | default('RegionOne') }}
+
+[oslo_concurrency]
+lock_path = /var/lib/cinder/tmp
+
+[ceph]
+volume_backend_name = ceph
+volume_driver = cinder.volume.drivers.rbd.RBDDriver
+rbd_pool = {{ cinder_rbd_pool }}
+rbd_ceph_conf = {{ cinder_rbd_ceph_conf }}
+rbd_user = {{ cinder_rbd_user }}
+rbd_flatten_volume_from_snapshot = false
+rbd_max_clone_depth = 5
+rbd_store_chunk_size = 4
+report_discard_supported = true
+volume_clear = none
+rbd_secret_uuid =
+
+[oslo_messaging_rabbit]
+rabbit_retry_interval = 1
+rabbit_retry_backoff = 2
+rabbit_max_retries = 0
+rabbit_ha_queues = true
+rabbit_durable_queues = true
+rabbit_transient_queues = false
+heartbeat_timeout_threshold = 120
+heartbeat_rate = 2
+rabbit_quorum_queue = false
+rabbit_transient_quorum_queue = false

@@ -1,0 +1,4 @@
+---
+- name: Sync Cinder DB
+  command: cinder-manage db sync
+  become: true

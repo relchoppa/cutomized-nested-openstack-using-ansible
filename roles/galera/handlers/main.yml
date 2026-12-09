@@ -1,13 +1,31 @@
 ---
 - name: Restart MariaDB
-  ansible.builtin.systemd:
-    name: mariadb
-    state: restarted
-    enabled: true
-  when: not (need_bootstrap | default(false) | bool and inventory_hostname == groups['controllers'][0])
+  ansible.builtin.shell: |
+    # Node bootstrap tidak boleh restart
+    if [ "{{ inventory_hostname }}" = "{{ groups['controllers'][0] }}" ]; then
+        echo "SKIP restart pada bootstrap node {{ inventory_hostname }}"
+        exit 0
+    fi
+
+    # Cek apakah cluster sudah PRIMARY
+    STATUS=$(mysql -uroot -p'{{ mysql_root_password }}' -Nse \
+      "SHOW STATUS LIKE 'wsrep_cluster_status';" 2>/dev/null | awk '{print $2}')
+
+    if [ "$STATUS" != "Primary" ]; then
+        echo "Cluster belum PRIMARY, skip restart untuk {{ inventory_hostname }}"
+        exit 0
+    fi
+
+    # Restart hanya jika aman
+    echo "Restart MariaDB aman pada {{ inventory_hostname }}"
+    systemctl restart mariadb
+  notify:
+    - Tunggu MariaDB
+  changed_when: false
 
 - name: Tunggu MariaDB
   ansible.builtin.wait_for:
     host: 127.0.0.1
     port: 3306
+    delay: 3
     timeout: 90

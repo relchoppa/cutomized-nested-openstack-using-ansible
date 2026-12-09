@@ -1,12 +1,29 @@
 ---
 # Glance DB Sync
 
-- name: Jalankan glance-manage db_sync
-  ansible.builtin.command: >
-    su -s /bin/sh -c "glance-manage db_sync" glance
-  become: yes
-  args:
-    creates: /var/lib/glance/.db_synced
+#- name: Jalankan glance-manage db_sync
+#  command: >
+#    glance-manage
+#    --config-dir /etc/glance
+#    db_sync
+#  become: true
+#  run_once: true
+
+- name: Glance DB expand
+  command: glance-manage --config-dir /etc/glance db_expand
+  become: true
+  run_once: true
+  register: glance_db_expand
+  changed_when: false
+  failed_when: false
+
+- name: Glance DB contract
+  command: glance-manage --config-dir /etc/glance db_contract
+  become: true
+  run_once: true
+  register: glance_db_contract
+  changed_when: false
+  failed_when: false
 
 - name: Tandai db synced
   ansible.builtin.file:
@@ -109,3 +126,4 @@
   args:
     executable: /bin/bash
 
+- meta: flush_handlers

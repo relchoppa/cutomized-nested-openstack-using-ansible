@@ -1,4 +1,7 @@
 ---
+
+# Setup Cluster
+
 - name: Install dependensi Cephadm di semua controller
   ansible.builtin.apt:
     name:
@@ -38,6 +41,82 @@
 - name: Bootstrap Ceph cluster di node pertama
   include_tasks: bootstrap.yml
   when: inventory_hostname == groups['controllers'][0]
+
+- name: Ambil ceph.conf dari bootstrap node
+  ansible.builtin.slurp:
+    src: /etc/ceph/ceph.conf
+  register: ceph_conf_b64
+  delegate_to: "{{ groups['controllers'][0] }}"
+  run_once: true
+  become: true
+
+- name: Pastikan folder /etc/ceph ada di semua Controller
+  ansible.builtin.file:
+    path: /etc/ceph
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['controllers'] }}"
+  run_once: true
+  become: true
+
+- name: Distribusikan ceph.conf ke semua Controller
+  ansible.builtin.copy:
+    dest: /etc/ceph/ceph.conf
+    content: "{{ ceph_conf_b64.content | b64decode }}"
+    owner: root
+    group: root
+    mode: '0644'
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['controllers'] }}"
+  run_once: true
+  become: true
+
+# Distribusi admin.keyring
+
+- name: Ambil ceph.client.admin.keyring dari bootstrap node
+  ansible.builtin.slurp:
+    src: /etc/ceph/ceph.client.admin.keyring
+  register: ceph_admin_keyring_b64
+  delegate_to: "{{ groups['controllers'][0] }}"
+  run_once: true
+  become: true
+
+- name: Pastikan /home/init5 ada di semua node
+  ansible.builtin.file:
+    path: /home/init5
+    state: directory
+    owner: init5
+    group: init5
+    mode: '0755'
+  become: true
+
+- name: Distribusikan admin.keyring ke /home/init5
+  ansible.builtin.copy:
+    dest: /home/init5/ceph.client.admin.keyring
+    content: "{{ ceph_admin_keyring_b64.content | b64decode }}"
+    owner: init5
+    group: init5
+    mode: '0600'
+  become: true
+
+- name: Pastikan direktori /etc/ceph ada
+  ansible.builtin.file:
+    path: /etc/ceph
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  become: true
+
+- name: Install admin.keyring ke /etc/ceph dan set permission
+  ansible.builtin.command: >
+    install -o root -g root -m 0600
+    /home/init5/ceph.client.admin.keyring
+    /etc/ceph/ceph.client.admin.keyring
+  become: true
 
 # SSH Key Generation & Distribution
 
@@ -146,6 +225,12 @@
   run_once: true
   delegate_to: "{{ groups['controllers'][0] }}"
 
+- name: Enable application rbd pada pool images
+  ansible.builtin.command: cephadm shell -- ceph osd pool application enable images rbd
+  delegate_to: "{{ groups['controllers'][0] }}"
+  run_once: true
+  changed_when: false
+
 - name: Buat atau update user client.glance dengan caps RBD
   ansible.builtin.command: >
     cephadm shell -- ceph auth get-or-create client.glance
@@ -159,29 +244,86 @@
   run_once: true
   delegate_to: "{{ groups['controllers'][0] }}"
 
-- name: Export raw keyring client.glance dari Ceph
-  ansible.builtin.command: >
+- name: Export keyring client.glance ke host filesystem
+  ansible.builtin.shell: >
     cephadm shell -- ceph auth get client.glance
-  register: glance_keyring_raw
+    | sudo tee /etc/ceph/ceph.client.glance.keyring > /dev/null
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+  become: true
+
+- name: Ambil keyring client.glance dari bootstrap node
+  ansible.builtin.slurp:
+    src: /etc/ceph/ceph.client.glance.keyring
+  register: glance_keyring_b64
+  delegate_to: "{{ groups['controllers'][0] }}"
+  run_once: true
+  become: true
+
+- name: Pastikan group Glance ada (Untuk permission keyring)
+  ansible.builtin.group:
+    name: glance
+    state: present
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['controllers'] }}"
+  run_once: true
+  become: true
+
+- name: Distribusikan keyring client.glance ke semua Controller
+  ansible.builtin.copy:
+    dest: /etc/ceph/ceph.client.glance.keyring
+    content: "{{ glance_keyring_b64.content | b64decode }}"
+    owner: root
+    group: glance
+    mode: '0640'
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['controllers'] }}"
+  run_once: true
+  become: true
+
+- name: Tambahkan section client.glance ke ceph.conf
+  ansible.builtin.ini_file:
+    path: /etc/ceph/ceph.conf
+    section: client.glance
+    option: keyring
+    value: /etc/ceph/ceph.client.glance.keyring
+    owner: root
+    group: root
+    mode: '0644'
+    backup: yes
+  become: yes
+
+# Ceph untuk Cinder
+- name: Cek daftar pool Ceph
+  ansible.builtin.command: cephadm shell -- ceph osd pool ls --format json
+  register: ceph_pool_list
   changed_when: false
   run_once: true
   delegate_to: "{{ groups['controllers'][0] }}"
 
-- name: Tulis keyring client.glance ke /etc/ceph/ceph.client.glance.keyring di semua controller
-  ansible.builtin.copy:
-    dest: /etc/ceph/ceph.client.glance.keyring
-    content: "{{ glance_keyring_raw.stdout }}"
-    owner: root
-    group: root
-    mode: '0600'
-  when: glance_keyring_raw.stdout is defined
+- name: Buat pool 'volume' jika belum ada
+  ansible.builtin.command: cephadm shell -- ceph osd pool create volume 64
+  when: "'volume' not in (ceph_pool_list.stdout | from_json | list)"
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
 
-- name: Set permission keyring untuk Glance (root-only)
-  ansible.builtin.file:
-    path: /etc/ceph/ceph.client.glance.keyring
-    owner: root
-    group: root
-    mode: '0600'
+- name: Enable application rbd pada pool volume
+  ansible.builtin.command: cephadm shell -- ceph osd pool application enable volume rbd
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+  changed_when: false
+
+- name: Buat pool 'backup' jika belum ada
+  ansible.builtin.command: cephadm shell -- ceph osd pool create backup 64
+  when: "'backup' not in (ceph_pool_list.stdout | from_json | list)"
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+
+- name: Enable application rbd pada pool backup
+  ansible.builtin.command: cephadm shell -- ceph osd pool application enable backup rbd
+  run_once: true
+  delegate_to: "{{ groups['controllers'][0] }}"
+  changed_when: false
 
 # Debugging dan status
 
