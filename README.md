@@ -35,7 +35,6 @@ The IPs in the example topology are lab values. Adjust them to your own network 
 | Storage cluster | Ceph via cephadm |
 | Dashboard | Horizon |
 
-TODO: add the OpenStack release and OS version you used (for example `OpenStack <release>` on `<OS>`).
 
 ## Repository Structure
 
@@ -96,7 +95,6 @@ ansible all -i inventory/hosts.ini -m ping
 ansible-playbook -i inventory/hosts.ini site.yml
 ```
 
-TODO: confirm the exact command you used, and whether you ran individual roles with tags.
 
 ## Known Issues / Notes
 
